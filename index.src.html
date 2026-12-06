@@ -5488,11 +5488,14 @@ async function getP2Analiz({ studentName, className, numara, sinavlar, d2, gecmi
 async function getAISummary(rawText) {
   const apiKey = pdrGetApiKey();
   if (!apiKey) throw new Error("API_KEY_MISSING");
-  const res = await fetch(PDR_AI_WORKER_URL, {
+  const istek = () => fetch(PDR_AI_WORKER_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "ai_summary", apiKey, data: { rawText, bugunBaglam: pdrBugunBaglam() } }),
   });
+  // Bağlantı koparsa bir kez otomatik yeniden dene
+  let res;
+  try { res = await istek(); } catch (e) { await new Promise(r => setTimeout(r, 1500)); res = await istek(); }
   const data = await res.json();
   if (data.error) throw new Error(data.error);
   return data.content?.[0]?.text || "";
@@ -7904,12 +7907,42 @@ function pdrNotGorunum(rec, metin, acik) {
 }
 function pdrNotAiBicimGecerli(rec, metin) { const b = rec && rec.bicimli; return !!(b && String(b.kaynak || "").trim() === String(metin || "").trim()); }
 // Kayıt kartı ve diğer görünümlerde kullanılan küçük araç çubuğu: vurgu aç/kapat + AI ile biçimlendir
-function PdrNotVurguCubugu({ acik, setAcik }) {
+// AI biçimlendirme: Rehber Pusula worker'ının "not_bicimlendir" eylemiyle, müşterinin kendi anahtarıyla.
+// Talimat sunucuda durur; program dönen metni asıl notla sözcük sözcük karşılaştırır, fark varsa biçimi kaydetmez.
+function pdrVurguSozcukler(s) { return pdrSadeKucuk(s).replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean); }
+async function pdrNotBicimlendirAI(metin) {
+  const t = String(metin || "").trim();
+  if (t.length < 40) throw new Error("Biçimlendirmek için not çok kısa.");
+  const apiKey = pdrGetApiKey();
+  if (!apiKey) throw new Error("Önce Ayarlar'dan API anahtarınızı girin.");
+  const res = await fetch(PDR_AI_WORKER_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "not_bicimlendir", apiKey, data: { metin: t } }) });
+  let data = {}; try { data = await res.json(); } catch (e) {}
+  if (typeof data.error === "string" && /UNKNOWN_ACTION/.test(data.error)) throw new Error("Sunucu (worker) kodu güncel değil: AI biçimlendirme için Cloudflare'deki rehber-pusula-ai kodunu güncelleyin.");
+  if (!res.ok || data.error) { const m = typeof data.error === "string" ? data.error : (data.error && data.error.message) || ("HTTP " + res.status); throw new Error(m); }
+  const cikti = String((data.content && data.content[0] && data.content[0].text) || "").trim();
+  if (!cikti) throw new Error("Yapay zekâ boş yanıt verdi.");
+  const asil = pdrVurguSozcukler(t), yeni = pdrVurguSozcukler(pdrVurguTemizle(cikti).replace(/(^|\n)[A-ZÇĞİÖŞÜ][^\n:]{1,31}:\s/g, "$1"));
+  const say = (l) => l.reduce((m, w) => (m[w] = (m[w] || 0) + 1, m), {});
+  const A = say(asil), Y = say(yeni);
+  const eksik = Object.keys(A).reduce((n, w) => n + Math.max(0, A[w] - (Y[w] || 0)), 0), fazla = Object.keys(Y).reduce((n, w) => n + Math.max(0, Y[w] - (A[w] || 0)), 0);
+  if (eksik > Math.max(2, asil.length * 0.03) || fazla > Math.max(4, asil.length * 0.06)) throw new Error("Yapay zekâ metni değiştirdi; biçim kaydedilmedi. Tekrar deneyin.");
+  return cikti;
+}
+function PdrNotVurguCubugu({ rec, metin, acik, setAcik, onUpdate }) {
+  const [durum, setDurum] = useState("");
+  const aiVar = pdrNotAiBicimGecerli(rec, metin);
+  const bicimle = async () => {
+    setDurum("yukleniyor");
+    try { const m = await pdrNotBicimlendirAI(metin); await onUpdate(rec.id, { bicimli: { kaynak: String(metin).trim(), metin: m, tarih: today() } }); setDurum(""); if (!acik) setAcik(true); }
+    catch (e) { setDurum("Hata: " + (e.message || e)); }
+  };
   const d = { padding: "3px 9px", borderRadius: 8, fontSize: 11, fontWeight: 700, cursor: "pointer", border: `1px solid ${BORDER}`, background: "#fff", color: TEXT };
   return (
-    <div data-not-vurgu-cubuk style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "0 0 6px" }}>
+    <div data-not-vurgu-cubuk style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "-4px 0 8px" }}>
       <button data-not-vurgu-ac onClick={() => setAcik(!acik)} style={d}>{acik ? "Düz metin" : "✨ Vurgulu göster"}</button>
-      {acik && <span style={{ fontSize: 10, color: MUTED }}>otomatik biçim (cihazda)</span>}
+      {acik && onUpdate && <button data-not-vurgu-ai onClick={bicimle} disabled={durum === "yukleniyor"} style={{ ...d, border: "none", background: PURPLE, color: "#fff" }}>{durum === "yukleniyor" ? "Biçimlendiriliyor…" : aiVar ? "✨ AI ile yeniden biçimlendir" : "✨ AI ile biçimlendir"}</button>}
+      {acik && <span style={{ fontSize: 10, color: MUTED }}>{aiVar ? `AI biçimi${rec.bicimli.tarih ? " · " + rec.bicimli.tarih : ""}` : "otomatik biçim"}</span>}
+      {durum && durum !== "yukleniyor" && <span style={{ fontSize: 11, color: "#B91C1C", width: "100%" }}>{durum}</span>}
     </div>
   );
 }
@@ -22323,7 +22356,7 @@ function OgrenciYonetim({
     // diğer katılımcıların kopyaları da (onayla) güncellenir.
     const rec = records.find(r => r.id === id);
     let digerIdler = [];
-    if (rec && rec.grupKatilimcilari?.length && (String(fields.raw || "") !== String(rec.raw || "") || String(fields.summary || "") !== String(rec.summary || ""))) {
+    if (rec && rec.grupKatilimcilari?.length && (("raw" in fields && String(fields.raw || "") !== String(rec.raw || "")) || ("summary" in fields && String(fields.summary || "") !== String(rec.summary || "")))) {
       const diger = records.filter(r => r.id !== id && r.date === rec.date && rec.grupKatilimcilari.includes(r.studentName) && (r.grupKatilimcilari || []).includes(rec.studentName));
       if (diger.length && window.confirm(`Bu bir grup görüşmesi. Gruptaki diğer öğrencilerin (${diger.map(r => r.studentName).join(", ")}) kaydındaki ortak not da bu hâliyle güncellensin mi?`)) digerIdler = diger.map(r => r.id);
     }
@@ -23132,7 +23165,7 @@ function OgrenciYonetim({
                             ) : (
                               <>
                                 {r.raw&&<div style={{fontSize:11,color:MUTED,fontStyle:"italic",marginBottom:4,background:"#fafafa",borderRadius:5,padding:"3px 7px",textAlign:"justify", whiteSpace:"pre-wrap", hyphens:"auto", WebkitHyphens:"auto"}}>{pdrBaslikliMetin(r.raw)}</div>}
-                                <PdrNotVurguCubugu acik={vurgu} setAcik={setVurgu} />
+                                <PdrNotVurguCubugu rec={r} metin={r.summary} acik={vurgu} setAcik={setVurgu} onUpdate={(id, alanlar) => handleGorusmeGuncelle(id, alanlar)} />
                                 <div style={{fontSize:12,color:TEXT,lineHeight:1.7,marginBottom:6,textAlign:"justify", whiteSpace:"pre-wrap", hyphens:"auto", WebkitHyphens:"auto"}}>{pdrNotGorunum(r, r.summary, vurgu)}</div>
                                 {(() => {
                                   // "O Gün Neler Girildi" — bu görüşmeyle AYNI tarihte (r.date),
@@ -27406,20 +27439,30 @@ export default function App() {
   async function handleSummarize() {
     if (!hamNot.trim()) return;
     setAiLoading(true);
-    const tamCevap = await getAISummary(pdrOzetMetniKur(hamNot,
-      pdrGorusmeGecmisiMetni(records, form.studentName, form.className, form.numara, null)));
+    let tamCevap = "";
+    try {
+      tamCevap = await getAISummary(pdrOzetMetniKur(hamNot,
+        pdrGorusmeGecmisiMetni(records, form.studentName, form.className, form.numara, null)));
+    } catch (e) {
+      setAiLoading(false);
+      const m = String((e && e.message) || e);
+      alert(/API_KEY/.test(m) ? "AI Özetle için önce Ayarlar'dan API anahtarınızı girin." : /fetch|network|Failed/i.test(m) ? "Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin." : "AI özeti alınamadı: " + m);
+      return;
+    }
     // AI cevabı, özetin sonuna "---HATIRLATMA---" ayracıyla bir tespit ekliyor —
     // özeti temizleyip ayrı gösteriyoruz. Bu sadece ÖNERİ; danışman onaylamadan
     // hiçbir şey kaydedilmez.
+    // Özet ==alt çizgi== ve !!kırmızı!! işaretleriyle gelebilir: metin temiz kaydedilir, işaretli hâli "bicimli" alanında tutulur
     const parcalar = tamCevap.split(/---HATIRLATMA---/i);
-    const summary = parcalar[0].trim();
-    const kalanTum = parcalar[1] || "";
+    const ozetIsaretli = parcalar[0].trim();
+    const summary = pdrVurguTemizle(ozetIsaretli);
+    const kalanTum = pdrVurguTemizle(parcalar[1] || "");
     // Yeni "Geçmiş Yıl Ortalaması" bloğunu ayırıyoruz. Eski worker cevaplarında
     // hâlâ bir ---BIREYI_TANIMA--- kalıntısı gelebilir — o da savunma amaçlı atılıyor.
     const gyParcalari = kalanTum.split(/---GECMIS_YIL_ORT---/i);
     const hatirlatmaBlok = gyParcalari[0].split(/---BIREYI_TANIMA---/i)[0].trim();
     const gecmisYilBlok = (gyParcalari[1] || "").trim();
-    setForm(f => ({ ...f, summary }));
+    setForm(f => ({ ...f, summary, bicimli: ozetIsaretli !== summary ? { kaynak: summary.trim(), metin: ozetIsaretli, tarih: today() } : undefined }));
     setOnerilenHatirlatma(pdrHatirlatmaBlokParcala(hatirlatmaBlok));
     // Geçmiş yıl ortalaması önerisi — aynı AI çağrısından gelir, ek maliyet
     // üretmez. Onayla dendiğinde doğrudan Profil 2'nin en son kaydına yazılır.
@@ -27527,7 +27570,7 @@ export default function App() {
     // görüşme notu eklenebilsin diye (sadece not içeriği temizleniyor).
     // Not: aktifOgrenci değişmediği için yukarıdaki useEffect burada tekrar
     // tetiklenmez, bu yüzden öğrenci bilgisini elle korumak gerekiyor.
-    setForm(f => ({ ...f, topic: "", altKonu: "", raw: "", summary: "", bolum: {} })); pdrTaslakTemizle();
+    setForm(f => ({ ...f, topic: "", altKonu: "", raw: "", summary: "", bolum: {}, bicimli: undefined })); pdrTaslakTemizle();
     setDigerKatilimcilar([]);
     setSaved(true); setTimeout(() => setSaved(false), 2000); setTab("ogrenciler");
   }
