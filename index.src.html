@@ -7301,7 +7301,7 @@ function DegerlendirmeEkrani({ onTransfer, onClose, records, profiles, profiles2
 
       <div style={{ background: "#EEF0FD", border: "1px solid #c7ccf5", borderRadius: 12, padding: 14, marginBottom: 14 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: "#3B4FD8", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 }}>✦ AI PDR Analizi</div>
-        <div style={{ fontSize: 13, lineHeight: 1.8, whiteSpace: "pre-wrap" }}>{analiz}</div>
+        <AiMetin metin={analiz} style={{ fontSize: 13 }} />
       </div>
       </div>
 
@@ -7962,6 +7962,61 @@ function PdrNotKutusu({ rec, metin, vurgu, boyut = 12, altBosluk = 8 }) {
   );
 }
 // ===== NOT VURGULARI BİTİŞ =====
+// ===== AI METNİ BAŞLANGIÇ =====
+function pdrAiSatirIci(metin, anahtar) {
+  const t = String(metin).replace(/\*{3,}/g, "**");
+  const out = []; const re = /\*\*([^*\n]+?)\*\*|(^|[\s(“"'«])[*_]([^*_\n]{1,200}?)[*_](?=$|[\s.,;:!?)”"'»])/g;
+  let son = 0, m, k = 0;
+  while ((m = re.exec(t))) {
+    if (m.index > son) out.push(t.slice(son, m.index));
+    if (m[1] != null) out.push(<b key={anahtar + "b" + k++}>{m[1]}</b>);
+    else { if (m[2]) out.push(m[2]); out.push(<i key={anahtar + "i" + k++}>{m[3]}</i>); }
+    son = m.index + m[0].length;
+  }
+  if (son < t.length) out.push(t.slice(son));
+  return out.map(x => typeof x === "string" ? x.replace(/\*\*/g, "").replace(/(^|\s)\*(?=\s|$)/g, "$1") : x);
+}
+function pdrAiEtiketli(metin, anahtar) {
+  const m = String(metin).replace(/^\*\*([^*\n]{1,60}?)\*\*/, "$1").replace(/^([^:\n]{1,60}?)\*\*:/, "$1:").match(/^(\*\*)?([^:*\n]{2,60}?)(\*\*)?:(\*\*)?(\s+|$)([\s\S]*)$/);
+  if (m && !/[.!?]$/.test(m[2]) && m[2].trim().split(/\s+/).length <= 6) return [<b key={anahtar + "e"} style={PDR_BASLIK_STIL}>{m[2].trim()}:</b>, " ", ...pdrAiSatirIci(m[6], anahtar)];
+  return pdrAiSatirIci(metin, anahtar);
+}
+// Yapay zekâ metni: görüşme notlarıyla aynı hafif zeminli kutuda, altı çizili renkli başlıklarla (kutu={false} ile düz)
+const PDR_AI_KUTU = { background: "#F5F8F7", border: "1px solid #E4ECE8", borderLeft: `3px solid ${ACCENT}`, borderRadius: 8, padding: "8px 10px" };
+function AiMetin({ metin, style, yasli = true, kutu = true }) {
+  const satirlar = String(metin == null ? "" : metin).replace(/\r/g, "").split("\n");
+  const yas = yasli ? { textAlign: "justify", hyphens: "auto", WebkitHyphens: "auto" } : {};
+  const bloklar = []; let bosluk = false;
+  satirlar.forEach((ham, i) => {
+    const girinti = (ham.match(/^\s*/)[0].replace(/\t/g, "    ").length);
+    const t = ham.trim();
+    if (!t) { bosluk = true; return; }
+    const ust = bloklar.length && bosluk ? "0.55em" : "0.15em"; bosluk = false;
+    const k = "a" + i;
+    if (/^([-*_=]\s*){3,}$/.test(t)) { bloklar.push(<div key={k} style={{ borderTop: "1px solid rgba(0,0,0,0.12)", margin: "0.6em 0" }} />); return; }
+    const h = t.match(/^#{1,6}\s+(.+)$/) || t.match(/^\*\*([^*]+)\*\*:?$/);
+    const numBas = t.match(/^(\d{1,2})[.)]\s+(.{2,80})$/);
+    const madde = t.match(/^[*•\-–]\s+(.+)$/);
+    if (h || (numBas && !/[.;,:]$/.test(numBas[2]) && !/[:]\s/.test(numBas[2]) && girinti === 0 && numBas[2].split(/\s+/).length <= 9 && !madde && (i + 1 >= satirlar.length || !satirlar[i + 1].trim() || /^\s*[*•\-–\d]/.test(satirlar[i + 1])) && /^[A-ZÇĞİÖŞÜ]/.test(numBas[2]))) {
+      const yazi = h ? h[1].replace(/\*\*/g, "").replace(/:$/, "") : t.replace(/\*\*/g, "").replace(/:$/, "");
+      bloklar.push(<div key={k} style={{ ...PDR_BASLIK_STIL, marginTop: bloklar.length ? "0.75em" : 0, marginBottom: "0.2em" }}>{yazi}</div>); return;
+    }
+    if (madde || /^\d{1,2}[.)]\s+/.test(t)) {
+      const isaret = madde ? "•" : t.match(/^(\d{1,2})[.)]/)[1] + ".";
+      const icerik = madde ? madde[1] : t.replace(/^\d{1,2}[.)]\s+/, "");
+      const sol = Math.min(3, Math.floor(girinti / 2)) * 1.1;
+      bloklar.push(<div key={k} style={{ display: "flex", gap: "0.45em", marginTop: ust, marginLeft: sol + "em" }}><span style={{ flex: "none", minWidth: madde ? "0.7em" : "1.3em", fontWeight: madde ? 400 : 700 }}>{isaret}</span><span style={{ flex: 1, minWidth: 0, ...yas }}>{pdrAiEtiketli(icerik, k)}</span></div>);
+      return;
+    }
+    bloklar.push(<p key={k} style={{ margin: 0, marginTop: ust, ...yas }}>{pdrAiEtiketli(t, k)}</p>);
+  });
+  const st = style || {};
+  const boy = kutu ? { fontSize: Math.min(parseFloat(st.fontSize) || 12.5, 12.5), lineHeight: 1.62 } : {};
+  return <div data-ai-metin lang="tr" style={{ wordBreak: "break-word", ...(kutu ? PDR_AI_KUTU : {}), ...st, ...boy, whiteSpace: "normal" }}>{bloklar}</div>;
+}
+
+// ===== AI METNİ BİTİŞ =====
+
 // ===== NOTTAN İLGİ VE KARİYER BAŞLANGIÇ =====
 // Öğrencinin görüşme notlarından ilgi alanlarını ve kariyer hedefini cihazda, sözcük kurallarıyla çıkarır (AI kullanılmaz).
 // İlgi sayılması için etkinlik sözcüğü ile olumlu bir ipucu (seviyor, ilgi duyuyor, kursa gidiyor, oynuyor…) aynı cümlecikte olmalı;
@@ -9591,7 +9646,7 @@ function ButunlesikPaneli({ seciliAd, seciliSinif, seciliNumara, kademe,
           {aiYorum && (
             <div style={{marginTop:10, background:CARD, border:`1px solid ${BORDER}`, borderRadius:12, padding:"12px 13px"}}>
               <div style={{fontSize:11, fontWeight:800, color:PURPLE, marginBottom:6}}>🤖 AI Yorumu</div>
-              <div style={{fontSize:11.5, color:TEXT, lineHeight:1.75, whiteSpace:"pre-wrap"}}>{aiYorum}</div>
+              <AiMetin metin={aiYorum} style={{fontSize:11.5, color:TEXT}} />
               <div style={{fontSize:9, color:MUTED, marginTop:8, fontStyle:"italic", lineHeight:1.5}}>
                 Bu yorum bir öneridir, tanı ya da kesin yönlendirme değildir. Nihai değerlendirme danışmana aittir.
               </div>
@@ -19925,7 +19980,7 @@ Risk Türleri: ${Object.entries(riskTurleri).map(([k,v])=>k+": "+v).join(", ")}
           <div id="meb-rapor-icerik" style={{background:CARD,border:`1px solid ${BORDER}`,boxShadow:"0 4px 12px rgba(20,40,32,0.14), 0 1px 3px rgba(20,40,32,0.10)",borderRadius:12,padding:16,marginBottom:10}}>
             <div style={{fontSize:14,fontWeight:800,color:TEXT,marginBottom:4}}>PDR Faaliyet Raporu</div>
             <div style={{fontSize:11,color:MUTED,marginBottom:12}}>{donem} {yil} · {new Date().toLocaleDateString("tr-TR")}</div>
-            <div style={{fontSize:13,color:TEXT,lineHeight:1.8,whiteSpace:"pre-wrap"}}>{aiRapor}</div>
+            <AiMetin metin={aiRapor} style={{fontSize:13,color:TEXT}} />
           </div>
           <button onClick={()=>raporIndir("meb-rapor-icerik","MEB_PDR_Raporu_"+donem.replace(" ","_")+"_"+yil)} style={{width:"100%",padding:"10px",background:BLUE,color:"#fff",border:"none",borderRadius:10,fontSize:13,fontWeight:700,cursor:"pointer"}}>
             📄 Raporu İndir
@@ -23339,7 +23394,7 @@ function OgrenciYonetim({
                       {ogrP2.ilgiler.map(i => <span key={i} style={{ background:"#FEF9C3", color:"#92400E", borderRadius:12, padding:"2px 8px", fontSize:11 }}>{i}</span>)}
                     </div>
                   )}
-                  {ogrP2.d2_analiz && <div style={{ fontSize:12, color:TEXT, lineHeight:1.6, background:"#F3F0FF", borderRadius:8, padding:10 }}>{ogrP2.d2_analiz}</div>}
+                  {ogrP2.d2_analiz && <AiMetin metin={ogrP2.d2_analiz} style={{ fontSize:12, color:TEXT }} />}
                 </div>
               )}
             </div>
@@ -24336,7 +24391,7 @@ function DenemeTabip({ denemeler, setDenemeler, kayitliListesi, aktifOgrenci, se
                   {pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara) && (
                     <div style={{ background: "#EEF2FF", border: `1px solid #c7ccf5`, borderRadius: 10, padding: 12 }}>
                       <div style={{ fontSize: 11, fontWeight: 700, color: BLUE, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>{/Kapalı Sistem/.test(pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara) || "") ? "🔒 Kapalı Sistem Deneme Analizi" : "✦ AI LGS Hazırlık Analizi"}</div>
-                      <div style={{ fontSize: 13, color: TEXT, lineHeight: 1.8, whiteSpace: "pre-wrap" }}>{pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara)}</div>
+                      <AiMetin metin={pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara)} style={{ fontSize: 13, color: TEXT }} />
                     </div>
                   )}
                   <button onClick={() => {
@@ -25794,7 +25849,7 @@ function ProfilMerkez({
                     </div>
                   )}
                   {mevcutP2.d2.yorum && <div style={{fontSize:12,color:MUTED,marginBottom:8}}>📝 {mevcutP2.d2.yorum}</div>}
-                  {mevcutP2.d2_analiz && <div style={{fontSize:12,color:TEXT,background:"#EDE9FF",borderRadius:8,padding:10,lineHeight:1.7,whiteSpace:"pre-wrap"}}>{mevcutP2.d2_analiz}</div>}
+                  {mevcutP2.d2_analiz && <AiMetin metin={mevcutP2.d2_analiz} style={{fontSize:12,color:TEXT}} />}
                 </div>
               )}
 
