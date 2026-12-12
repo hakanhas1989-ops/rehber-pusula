@@ -21000,6 +21000,40 @@ function PdrToggle({ checked, onChange, color, label }) {
   );
 }
 
+// Yönetici hesabının e-postası doğrulanmış mı? Doğrulanınca Firestore kuralındaki yönetici kontrolüne
+// "email_verified == true" şartı eklenebilir (biri aynı e-postayla doğrulanmamış hesap açsa bile yönetici sayılmaz).
+function YoneticiEpostaDogrulama() {
+  const u = (typeof pdrAuth !== "undefined" && pdrAuth.currentUser) || null;
+  const [dogrulandi, setDogrulandi] = useState(!!(u && u.emailVerified));
+  const [mesaj, setMesaj] = useState(""), [calisiyor, setCalisiyor] = useState(false);
+  if (!u) return null;
+  async function gonder() {
+    setCalisiyor(true); setMesaj("");
+    try { await u.sendEmailVerification(); setMesaj(`Doğrulama e-postası ${u.email} adresine gönderildi. Gelen kutunu (ve gereksiz klasörünü) kontrol et, bağlantıya dokun, sonra burada "Yeniden kontrol et"e bas.`); }
+    catch (e) { setMesaj("Gönderilemedi: " + (e && e.code === "auth/too-many-requests" ? "çok sık denendi, biraz sonra tekrar dene." : (e && e.message || e))); }
+    setCalisiyor(false);
+  }
+  async function kontrol() {
+    setCalisiyor(true);
+    try { await u.reload(); const t = pdrAuth.currentUser; const d = !!(t && t.emailVerified); setDogrulandi(d); if (d) { await t.getIdToken(true); setMesaj("E-posta doğrulandı."); } else setMesaj("Henüz doğrulanmamış görünüyor."); }
+    catch (e) { setMesaj("Kontrol edilemedi: " + (e && e.message || e)); }
+    setCalisiyor(false);
+  }
+  const dg = { padding: "6px 11px", borderRadius: 8, border: "1px solid #D6DAE0", background: "#fff", fontSize: 12.5, fontWeight: 600, cursor: "pointer" };
+  return (
+    <div data-testid="yonetici-eposta" style={{ background: dogrulandi ? "#E8F6EE" : "#FFF6E5", border: `1px solid ${dogrulandi ? "#BBF7D0" : "#F2C27A"}`, borderRadius: 12, padding: "9px 12px", marginBottom: 12, fontSize: 12.5, lineHeight: 1.5 }}>
+      <b>Yönetici e-postası:</b> {u.email} · {dogrulandi ? "doğrulanmış ✓" : "doğrulanmamış"}
+      {dogrulandi
+        ? <div style={{ color: "#166534", marginTop: 3 }}>Firestore kuralında yönetici kontrolüne <code>request.auth.token.email_verified == true</code> şartını artık güvenle ekleyebilirsin.</div>
+        : <div style={{ marginTop: 3 }}>Güvenlik için yönetici e-postanı doğrula. Doğrulamadan kurala "e-posta doğrulanmış" şartı eklenirse yönetici paneline erişemezsin.
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+              <button onClick={gonder} disabled={calisiyor} style={{ ...dg, background: "#B45309", color: "#fff", border: "none" }}>Doğrulama e-postası gönder</button>
+              <button onClick={kontrol} disabled={calisiyor} style={dg}>Yeniden kontrol et</button>
+            </div></div>}
+      {mesaj && <div style={{ marginTop: 5, color: "#1F5F8B" }}>{mesaj}</div>}
+    </div>
+  );
+}
 function KullaniciOnaylari() {
   const [basvurular, setBasvurular] = useState([]);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -21035,6 +21069,7 @@ function KullaniciOnaylari() {
           <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#2ECC71" }} /> Canlı
         </span>
       </div>
+      <YoneticiEpostaDogrulama />
 
       {yukleniyor ? (
         <div style={{ textAlign: "center", color: MUTED, marginTop: 30, fontSize: 12.5 }}>Yükleniyor...</div>
