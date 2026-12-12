@@ -54,17 +54,33 @@ window.addEventListener('unhandledrejection', function(e) {
   if (/ServiceWorker|sw\.js/i.test(msg)) { try { console.warn(msg); } catch (_) {} return; }
   showPdrFatalError('(promise hatası) ' + msg, stack, '');
 });
+function pdrUyariBandi(metin) {
+  try {
+    var eski = document.getElementById('pdr-uyari-bandi'); if (eski) eski.remove();
+    var el = document.createElement('div'); el.id = 'pdr-uyari-bandi';
+    el.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:999998;background:#7C2D12;color:#fff;padding:10px 40px 10px 12px;border-radius:12px;font:600 12.5px system-ui,sans-serif;line-height:1.45;box-shadow:0 6px 20px rgba(0,0,0,.3);word-break:break-word;';
+    el.textContent = metin;
+    var k = document.createElement('button'); k.textContent = '✕'; k.setAttribute('aria-label', 'Kapat');
+    k.style.cssText = 'position:absolute;top:6px;right:8px;background:none;border:none;color:#fff;font-size:18px;cursor:pointer;';
+    k.onclick = function () { el.remove(); }; el.appendChild(k);
+    (document.body || document.documentElement).appendChild(el);
+  } catch (_) {}
+}
 function showPdrFatalError(msg, stack, src) {
   if (document.getElementById('pdr-fatal-error')) return;
+  // Uygulama açılıp ekrana çizildikten sonraki hatalar (ör. arka planda başarısız bir istek) ekranı kilitlemesin:
+  // kapatılabilir bir uyarı bandı gösterilir; açılış sırasındaki hatalar tam ekran gösterilmeye devam eder.
+  try { var kok = document.getElementById('root'); if (kok && kok.children.length && !/betik dosyası/.test(msg)) { pdrUyariBandi('⚠️ Bir işlem hata verdi: ' + String(msg).slice(0, 220) + ' — Sorun sürerse bu bandın ekran görüntüsünü Rehber Pusula desteğine ilet.'); try { console.error('[pdr]', msg, stack, src); } catch (_) {} return; } } catch (_) {}
   var s = document.getElementById('splash'); if (s) s.className = 'hide';
   var box = document.createElement('div');
   box.id = 'pdr-fatal-error';
   box.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#FDECEA;color:#8E2A20;padding:18px;font-family:monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;overflow:auto;';
   box.innerHTML = '<div style="font-size:15px;font-weight:800;margin-bottom:10px;font-family:system-ui;">⚠️ Sayfa yüklenirken hata oluştu</div>' +
-    '<div style="font-size:13px;font-weight:700;margin-bottom:6px;font-family:system-ui;">Bu ekran görüntüsünü Claude\'a gönder:</div>' +
+    '<div style="font-size:13px;font-weight:700;margin-bottom:6px;font-family:system-ui;">Bu ekran görüntüsünü Rehber Pusula desteğine ilet:</div>' +
     '<div style="margin-bottom:8px;">' + msg.replace(/</g,'&lt;') + '</div>' +
     (src ? '<div style="margin-bottom:8px;opacity:0.8;">Konum: ' + src.replace(/</g,'&lt;') + '</div>' : '') +
-    (stack ? '<div style="font-size:10px;opacity:0.8;">' + stack.replace(/</g,'&lt;') + '</div>' : '');
+    (stack ? '<div style="font-size:10px;opacity:0.8;">' + stack.replace(/</g,'&lt;') + '</div>' : '') +
+    '<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;font-family:system-ui;"><button onclick="location.reload()" style="padding:9px 14px;border-radius:9px;border:none;background:#8E2A20;color:#fff;font-weight:700;font-size:13px;">🔄 Sayfayı yenile</button><button onclick="var b=document.getElementById(\'pdr-fatal-error\');if(b)b.remove();" style="padding:9px 14px;border-radius:9px;border:1px solid #8E2A20;background:#fff;color:#8E2A20;font-weight:700;font-size:13px;">Kapat ve devam et</button></div>';
   // document.body henüz oluşmamışsa (çok erken bir hata, örneğin bir CDN
   // dosyası <head> içindeyken yüklenemezse) document.documentElement'e
   // eklenir; o da yoksa (neredeyse imkansız ama) sessizce vazgeçilir —
@@ -1176,7 +1192,7 @@ window.pdrSifreCihazdaUnut = async () => { const user = pdrAuth.currentUser; if 
 
 async function pdrSyncDown(uid) {
   const lastUid = localStorage.getItem("pdr_last_uid");
-  if (lastUid && lastUid !== uid) {
+  if (!lastUid || lastUid !== uid) {
     // Cihazda önceden başka bir hesap açılmış — eski veriler karışmasın diye temizle.
     pdrClearLocalCache();
   }
@@ -1874,7 +1890,8 @@ function pdrKalkanMetin(s, o) {
       if (d.tur === "tam") return on + pdrKalkanKodVer(o, "T:" + d.anahtar, ad) + kes;
       const sahipler = [...(PDR_KALKAN.parcaSahibi.get(d.anahtar) || [])];
       const buradakiler = sahipler.filter(a => o.buIstekteTam.has(a));
-      const sahip = buradakiler.length === 1 ? buradakiler[0] : sahipler.length === 1 ? sahipler[0] : null;
+      // Odak öğrenci (isteğin ait olduğu öğrenci) bu parçanın sahiplerindense ad ona aittir
+      const sahip = o.odak && sahipler.includes(o.odak) ? o.odak : buradakiler.length === 1 ? buradakiler[0] : sahipler.length === 1 ? sahipler[0] : null;
       if (sahip) {
         return on + pdrKalkanKodVer(o, "T:" + sahip, PDR_KALKAN.orijinal.get(sahip) || ad) + kes;
       }
@@ -2248,6 +2265,7 @@ function pdrKalkanDene(metin) {
     o.genis = true;
     if (govde && govde.__kalkanGenis) delete govde.__kalkanGenis;
     if (govde && govde.__asistan) delete govde.__asistan;
+    try { const od = govde && govde.data && typeof govde.data.studentName === "string" ? govde.data.studentName.trim().replace(/\s+/g, " ") : ""; if (od) o.odak = pdrKalkanKucukHarf(od); } catch (e) {}
     const dosyaOnayli = !!(govde && govde.__kalkanDosyaOnayli);   // ör. kütüphane kaynağı: öğrenci belgesi değil
     if (govde && "__kalkanDosyaOnayli" in govde) delete govde.__kalkanDosyaOnayli;
     const hedefAdi = pdrKalkanHedefAdi(url, asistanIstegi);
@@ -8191,11 +8209,17 @@ const PDR_ILGI_KELIME = [
   ["Fotoğrafçılık", /(fotograf)/],
   ["Liderlik", /(lider|baskan|temsilci|kaptan|organize et|ogrenci meclis)/],
 ];
-const PDR_ILGI_OLUMLU = /(sev|ilgi|hoslan|merak|keyif|zevk|hobi|ugras|kurs|takim|lisansli|antrenman|yetenek|basarili|mutlu ediyor|iyi geliyor|iyi geldig|tutku|oynuyor|oynadig|oynamay|caliyor|caldig|calmay|gidiyor|gittig|ciziyor|cizdig|cizmey|okuyor|okudug|yaziyor|yazdig|izliyor|seciyor|katiliyor|katildig|uye)/;
+const PDR_ILGI_OLUMLU = /(sev(?!gi)|ilgi duy|ilgi alan|ilgisi var|ilgisi ol|ilgisi buyuk|ilgilen|ilgi goster|ilgisini cek|ilgi cek|hoslan|merak|keyif|zevk|hobi|ugras|kurs|takim|lisansli|antrenman|yetenek|basarili|mutlu ediyor|iyi geliyor|iyi geldig|tutku|oynuyor|oynadig|oynamay|caliyor|caldig|calmay|gidiyor|gittig|ciziyor|cizdig|cizmey|okuyor|okudug|yaziyor|yazdig|izliyor|seciyor|katiliyor|katildig|uye)/;
 const PDR_ILGI_OLUMSUZ = /(sevmiyor|sevmedig|sevmez|ilgi duymuyor|ilgisi yok|ilgisiz|hoslanmiyor|hoslanmadig|istemiyor|istemedig|biraktig|birakti|birakmis|sikiliyor|sikildig|nefret|zorlaniyor|zorlandig)/;
+// Başka anlama gelen benzer sözcükler eşleşmeden önce silinir (ör. "fiziksel" → fizik değil)
+const PDR_ILGI_YANLIS = /(fiziksel|fiziken|deneyim|dagil|dagit|kampanya|mantikli|mantiksiz|dramatik|cevresin|cevresi|cevredeki|cevreyle|cevrem|sahnele|tarihinde|tarihli|tarihi|sanatcilik|hayvanca|liderlik vasf)/g;
+// Çatışma, şiddet ve risk içeren cümlecikler ilgi taramasına girmez
+const PDR_ILGI_HARIC = /(siddet|tokat|vurdu|vuruyor|vurma|dovdu|dovuyor|dovul|dayak|kavga|tartism|catism|istismar|taciz|darp|bagir|cezalandir|zorbalik|intihar|kendine zarar|tehdit|korkuyor)/;
+const PDR_ILGI_KELIME_SINIRLI = () => PDR_ILGI_KELIME.map(([et, re]) => [et, new RegExp("(?:^|[^a-z0-9])" + re.source)]);
 const PDR_KARIYER_DOLGU = /^(ileride|buyuyunce|buyudugunde|gelecekte|bir|iyi|cok|de|da|ve|ya|veya|ogrenci|kendisi|ileri|ki|en|cok iyi|basarili)$/;
 function pdrIlgiNottan(kayitlar) {
   const ilgi = {}, kariyer = [];
+  const kelimeler = PDR_ILGI_KELIME_SINIRLI();
   (kayitlar || []).slice().sort((a, b) => pdrTarihMs(b.date) - pdrTarihMs(a.date)).forEach(r => {
     const ham = `${pdrKayitMetni(r) || ""}\n${r.ozelNot || ""}`;
     const kucuk = ham.toLocaleLowerCase("tr");
@@ -8203,8 +8227,9 @@ function pdrIlgiNottan(kayitlar) {
     kucuk.split(/[.!?;\n]+|,\s+|\s+(?:ama|ancak|fakat)\s+/).forEach(c => {
       const s = pdrSadeKucuk(c);
       if (!s.trim()) return;
-      if (PDR_ILGI_OLUMLU.test(s) && !PDR_ILGI_OLUMSUZ.test(s) && !/fen lise/.test(s)) {
-        for (const [et, re] of PDR_ILGI_KELIME) if (re.test(s)) {
+      const st = s.replace(PDR_ILGI_YANLIS, " ");
+      if (PDR_ILGI_OLUMLU.test(st) && !PDR_ILGI_OLUMSUZ.test(st) && !PDR_ILGI_HARIC.test(st) && !/fen lise/.test(st)) {
+        for (const [et, re] of kelimeler) if (re.test(st)) {
           if (!ilgi[et]) ilgi[et] = { etiket: et, kanit: c.trim().replace(/\s+/g, " ").slice(0, 90), tarih: r.date || "", sayi: 0 };
           ilgi[et].sayi++;
         }
@@ -8525,6 +8550,16 @@ function pdrKayitMetni(r) {
   if (!oz) return ham;
   if (!r.form && ham.length > oz.length && ham.startsWith(oz)) return ham;
   return oz;
+}
+// Yapay zekâ / asistan bağlamı için: AI özeti alınmış kayıtta danışmanın yazdığı tam not
+// (bölümlü not + serbest not) özette kaybolmasın diye özetin arkasına eklenir.
+// Ekranda gösterim pdrKayitMetni ile aynen kalır.
+function pdrKayitMetniTam(r) {
+  const oz = String(r.summary || "").trim(), ham = String(r.raw || "").trim();
+  if (!oz || !ham || r.form) return pdrKayitMetni(r);
+  const sade = (t) => t.replace(/\s+/g, " ").trim();
+  if (sade(oz).includes(sade(ham)) || sade(ham).startsWith(sade(oz))) return pdrKayitMetni(r);
+  return `${oz}\n[Danışmanın yazdığı tam görüşme notu: ${ham}]`;
 }
 // Öğrenci adı araması: ad, ikinci ad ya da soyadıyla, kelime sırası fark
 // etmeden ve Türkçe harf yazılmasa da (yilmaz → Yılmaz) bulur. Yazılan her
@@ -9838,8 +9873,8 @@ function pdrGorusmeGecmisiMetni(records, ad, sinif, numara, haricId) {
 
   const satirlar = son.map((r, i) => {
     const sira = toplam - son.length + i + 1;
-    const ozet = pdrKayitMetni(r);
-    const kisa = ozet.length > 600 ? ozet.slice(0, 600) + "…" : ozet;
+    const ozet = pdrKayitMetniTam(r);
+    const kisa = ozet.length > 1200 ? ozet.slice(0, 1200) + "…" : ozet;
     return `${sira}. görüşme (${r.date}${r.meetingType ? ", " + r.meetingType : ""}${r.topic ? " — " + konuGoster(r) : ""}): ${kisa || "(not boş)"}`;
   });
 
@@ -9881,7 +9916,7 @@ function pdrSeansKronolojisi(ogrRec) {
       if (!isNaN(fark)) ara = ` [önceki seanstan ${fark} gün sonra]`;
     }
     const bas = `SEANS ${i + 1} (${r.date}${pdrGunAdi(r.date) ? " " + pdrGunAdi(r.date) : ""}${r.meetingType ? ", " + r.meetingType : ""}${r.topic ? ", konu: " + konuGoster(r) : ""})${ara}`;
-    return `${bas}: ${pdrKayitMetni(r) || "(not boş)"}`;
+    return `${bas}: ${pdrKayitMetniTam(r) || "(not boş)"}`;
   }).join("\n\n");
 }
 
@@ -9906,7 +9941,7 @@ function pdrGorusmeListesiMetni(liste, secenek) {
     const bilgi = [r.date];
     if (o.tur) bilgi.push(r.meetingType || "Öğrenci");
     if (o.konu && r.topic) bilgi.push(konuGoster(r));
-    return `${etiket} ${baslangic + i + 1} (${bilgi.join(", ")}): ${pdrKayitMetni(r)}`;
+    return `${etiket} ${baslangic + i + 1} (${bilgi.join(", ")}): ${pdrKayitMetniTam(r)}`;
   }).join(o.ayrac || "\n\n");
 }
 // ===== GORUSME GECMIS BITIS =====
@@ -10834,9 +10869,9 @@ function IlkokulDuzeyEgrisi({ sonuc, ogrenciSinif, esik }) {
         <g>
           <line x1={cizgiX} y1={20} x2={cizgiX} y2={Y - alt + 4}
                 stroke="#6A4C93" strokeWidth="1.6" strokeDasharray="4 3" />
-          <rect x={Math.max(0, Math.min(G - 54, cizgiX - 27))} y={0} width="54" height="15" rx="7.5" fill="#6A4C93" />
-          <text x={Math.max(27, Math.min(G - 27, cizgiX))} y={11} textAnchor="middle"
-                fontSize="9" fontWeight="800" fill="#fff">buradasın</text>
+          <rect x={Math.max(0, Math.min(G - 72, cizgiX - 36))} y={0} width="72" height="15" rx="7.5" fill="#6A4C93" />
+          <text x={Math.max(36, Math.min(G - 36, cizgiX))} y={11} textAnchor="middle"
+                fontSize="9" fontWeight="800" fill="#fff">şu anki sınıfı</text>
         </g>
       )}
 
@@ -11065,7 +11100,7 @@ function IlkokulTaramaPaneli({ seciliAd, seciliSinif, seciliNumara, ilkokulTaram
               })}
             </div>
             <div style={{fontSize: 11, color:MUTED, textAlign:"center", marginTop:5, lineHeight:1.6}}>
-              Mor kesik çizgi öğrencinin bulunduğu sınıf · Yeşil nokta eşiği geçti · Kırmızı nokta geçemedi
+              Mor kesik çizgi: öğrencinin sınıfı · Yeşil nokta eşiği geçti · Kırmızı nokta geçemedi
             </div>
           </div>
 
@@ -30020,10 +30055,11 @@ class PdrHataYakalayici extends React.Component {
     if (this.state.hata) {
       return React.createElement("div", { style: { padding: 18, fontFamily: "monospace", fontSize: 12.5, color: "#8E2A20", background: "#FDECEA", minHeight: "100vh", whiteSpace: "pre-wrap", wordBreak: "break-word" } },
         React.createElement("div", { style: { fontSize: 16, fontWeight: 800, marginBottom: 10, fontFamily: "system-ui" } }, "⚠️ Uygulama bir hatayla karşılaştı"),
-        React.createElement("div", { style: { fontSize: 12.5, fontWeight: 600, marginBottom: 6, fontFamily: "system-ui" } }, "Bu ekran görüntüsünü Claude'a gönder:"),
+        React.createElement("div", { style: { fontSize: 12.5, fontWeight: 600, marginBottom: 6, fontFamily: "system-ui" } }, "Bu ekran görüntüsünü Rehber Pusula desteğine ilet:"),
         React.createElement("div", { style: { marginBottom: 10 } }, String(this.state.hata && this.state.hata.message || this.state.hata)),
         this.state.hata && this.state.hata.stack ? React.createElement("div", { style: { fontSize: 11, opacity: 0.8 } }, this.state.hata.stack) : null,
-        this.state.bilgi && this.state.bilgi.componentStack ? React.createElement("div", { style: { fontSize: 11, opacity: 0.8, marginTop: 10, borderTop: "1px solid #f0c4bd", paddingTop: 10 } }, this.state.bilgi.componentStack) : null
+        this.state.bilgi && this.state.bilgi.componentStack ? React.createElement("div", { style: { fontSize: 11, opacity: 0.8, marginTop: 10, borderTop: "1px solid #f0c4bd", paddingTop: 10 } }, this.state.bilgi.componentStack) : null,
+        React.createElement("button", { onClick: () => location.reload(), style: { marginTop: 14, padding: "9px 14px", borderRadius: 9, border: "none", background: "#8E2A20", color: "#fff", fontWeight: 700, fontSize: 13, fontFamily: "system-ui" } }, "🔄 Sayfayı yenile")
       );
     }
     return this.props.children;
