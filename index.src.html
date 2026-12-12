@@ -537,13 +537,16 @@ window.pdrDb = pdrDb;
 const PDR_ADMIN_EMAIL = "hakanhas1989@gmail.com";
 window.PDR_ADMIN_EMAIL = PDR_ADMIN_EMAIL;
 
-// Kullanıcının başvuru/onay durumunu getirir. Kayıt yoksa (özellik eklenmeden
-// önce açılmış eski hesap gibi) otomatik "onaylı" sayılır — geriye dönük uyumluluk için.
+// Kullanıcının başvuru/onay durumunu getirir. Kayıt yoksa (eski hesap ya da kayıt formu
+// dışından açılmış hesap) "bekliyor" durumunda kayıt açılır: yönetici panelinde onay
+// bekleyenler arasında görünür, yönetici onaylayınca erişim açılır. (Eskiden "onaylı"
+// açılıyordu; bu, onay adımının atlanmasına yol açabiliyordu. Firestore kuralı da
+// yeni başvuruyu yalnız "bekliyor" durumunda kabul etmeli.)
 async function pdrOnayDurumuGetir(user) {
   const ref = pdrDb.collection("basvurular").doc(user.uid);
   const snap = await ref.get();
   if (!snap.exists) {
-    const kayit = { email: user.email || "", tarih: Date.now(), durum: "onayli", ucretsiz: false, odemeAlindi: false };
+    const kayit = { email: user.email || "", tarih: Date.now(), durum: "bekliyor", ucretsiz: false, odemeAlindi: false };
     await ref.set(kayit);
     return kayit;
   }
