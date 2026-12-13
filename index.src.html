@@ -21097,7 +21097,7 @@ function YoneticiEpostaDogrulama() {
     <div data-testid="yonetici-eposta" style={{ background: dogrulandi ? "#E8F6EE" : "#FFF6E5", border: `1px solid ${dogrulandi ? "#BBF7D0" : "#F2C27A"}`, borderRadius: 12, padding: "9px 12px", marginBottom: 12, fontSize: 12.5, lineHeight: 1.5 }}>
       <b>Yönetici e-postası:</b> {u.email} · {dogrulandi ? "doğrulanmış ✓" : "doğrulanmamış"}
       {dogrulandi
-        ? <div style={{ color: "#166534", marginTop: 3 }}>Firestore kuralında yönetici kontrolüne <code>request.auth.token.email_verified == true</code> şartını artık güvenle ekleyebilirsin.</div>
+        ? <div style={{ color: "#166534", marginTop: 3 }}>Yönetici kontrolündeki e-posta doğrulama (<code>email_verified</code>) şartı Firestore kuralında kullanılıyor; yönetici işlemleri yalnızca doğrulanmış bu e-postayla yapılabilir.</div>
         : <div style={{ marginTop: 3 }}>Güvenlik için yönetici e-postanı doğrula. Doğrulamadan kurala "e-posta doğrulanmış" şartı eklenirse yönetici paneline erişemezsin.
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
               <button onClick={gonder} disabled={calisiyor} style={{ ...dg, background: "#B45309", color: "#fff", border: "none" }}>Doğrulama e-postası gönder</button>
@@ -24047,7 +24047,7 @@ function PusulaDestekMesajlari() {
   const sil = async (m) => { if (!pdrSilOnay("Bu destek mesajı")) return; try { await window.pdrDb.collection("destek").doc(m.id).delete(); } catch (e) {} };
   const yeni = (liste || []).filter(m => m.durum === "yeni").length;
   return (
-    <div data-testid="destek-mesajlari" style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 12, padding: 12, margin: "12px 0" }}>
+    <div data-testid="destek-mesajlari" style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 12, padding: 12, margin: "12px 0 90px" }}>
       <div style={{ fontSize: 12.5, fontWeight: 800, color: "#1F3B57", marginBottom: 6 }}>💬 Destek mesajları {yeni ? <span style={{ background: "#C0392B", color: "#fff", borderRadius: 10, padding: "1px 7px", fontSize: 11 }}>{yeni} yeni</span> : null}</div>
       {hata ? <div style={{ fontSize: 12.5, color: "#B45309" }}>{hata}</div> : liste === null ? <div style={{ fontSize: 12.5, color: MUTED }}>Yükleniyor…</div> : !liste.length ? <div style={{ fontSize: 12.5, color: MUTED }}>Henüz mesaj yok.</div>
         : liste.map(m => <div key={m.id} style={{ borderTop: "1px solid #EEF2F6", padding: "7px 0", opacity: m.durum === "yeni" ? 1 : 0.65 }}>
@@ -30689,7 +30689,7 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
           sosyometri={sosyometri} setSosyometri={setSosyometri}
           onTumOzellikler={() => setOzellikRehberiGoster(true)}
         />}
-        {tab === "onaylar" && pdrIsAdmin && <><KullaniciOnaylari /><div style={{ padding: "0 16px" }}><PusulaDestekMesajlari /></div></>}
+        {tab === "onaylar" && pdrIsAdmin && <><KullaniciOnaylari /><PusulaDestekMesajlari /></>}
       </div>
     </div>
   );
