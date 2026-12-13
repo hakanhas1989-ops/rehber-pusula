@@ -23569,6 +23569,7 @@ function OgrenciYonetim({
                       </div>
                     ))}
                   </div>
+                  <PusulaGelisimKarnesi denemeler={denemeGirilen} dersler={dersler} />
                   {denemeGirilen.map(d => {
                     const c = d.toplam>=70?"#1A8C5B":d.toplam>=50?"#B45309":"#C0392B";
                     const bg = d.toplam>=70?"#E6F5EE":d.toplam>=50?"#FDF6E3":"#FDECEA";
@@ -23576,7 +23577,7 @@ function OgrenciYonetim({
                       <div key={d.no} style={{ background:CARD, border:`1px solid ${BORDER}`,boxShadow:"0 4px 12px rgba(20,40,32,0.14), 0 1px 3px rgba(20,40,32,0.10)", borderRadius: 12, padding:12, marginBottom:8 }}>
                         <div style={{ display:"flex", justifyContent:"space-between", marginBottom:8 }}>
                           <span style={{ fontSize: 12.5, fontWeight: 600, color:TEXT }}>Deneme {d.no}</span>
-                          <span style={{ fontSize:20, fontWeight: 800, color:c }}>{d.toplam.toFixed(1)}</span>
+                          <span style={{ display:"flex", gap:6, alignItems:"center" }}><PusulaDenemeFarkRozeti fark={pdrDenemeGidisat(denemeGirilen, dersler).farklar[d.no]} /><span style={{ fontSize:20, fontWeight: 800, color:c }}>{d.toplam.toFixed(1)}</span></span>
                         </div>
                         <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:4 }}>
                           {dersler.map(ld => {
@@ -23794,6 +23795,99 @@ function subeKarsilastirmaHesapla(D, no, dersler) {
   });
   return { subeler, okulOrt: ort(l.map(x => x.net)), okulDers, oncekiNo, n: l.length };
 }
+// ===== ÖĞRENCİ DENEME GİDİŞATI (cihazda hesaplanır) =====
+// denemeler: [{ no, nets, toplam }] (deneme sırasıyla), dersler: [{ key, label, maks, color }]
+// Yön: denemeler boyunca toplam netin eğilim çizgisi (en küçük kareler) ilk→son kaç net değiştirdiğine göre;
+// 3 netten az değişim "durağan", ardışık iniş-çıkışlar büyükse "dalgalı".
+const PDR_DENEME_YON = {
+  yukseliyor: { ad: "Yükseliyor", ok: "↗", renk: "#1A8C5B", zemin: "#E6F5EE" },
+  dusuyor: { ad: "Düşüyor", ok: "↘", renk: "#C0392B", zemin: "#FDECEA" },
+  dalgali: { ad: "Dalgalı", ok: "↕", renk: "#B45309", zemin: "#FEF5E7" },
+  duragan: { ad: "Durağan", ok: "→", renk: "#475569", zemin: "#EEF2F6" },
+};
+function pdrNetYaz(v, isaret) { const t = (Math.round(v * 10) / 10).toFixed(1).replace(".", ","); return isaret && v > 0 ? "+" + t : t.replace("-", "−"); }
+function pdrDenemeGidisat(denemeler, dersler) {
+  const l = (denemeler || []).filter(d => d && typeof d.toplam === "number"), n = l.length;
+  const out = { n, yon: null, metin: "", farklar: {}, dersDegisim: [], uyari: "", ilk: l[0] || null, son: l[n - 1] || null };
+  l.forEach((d, i) => { if (i) out.farklar[d.no] = d.toplam - l[i - 1].toplam; });
+  if (n < 2) return out;
+  const t = l.map(d => d.toplam), xs = t.map((_, i) => i), xo = (n - 1) / 2, yo = t.reduce((a, b) => a + b, 0) / n;
+  const egim = xs.reduce((s, x, i) => s + (x - xo) * (t[i] - yo), 0) / Math.max(1e-9, xs.reduce((s, x) => s + (x - xo) ** 2, 0));
+  const egilim = egim * (n - 1), adimlar = t.slice(1).map((v, i) => v - t[i]);
+  const yonDegisim = adimlar.slice(1).filter((a, i) => Math.sign(a) && Math.sign(adimlar[i]) && Math.sign(a) !== Math.sign(adimlar[i])).length;
+  const ortAdim = adimlar.reduce((s, a) => s + Math.abs(a), 0) / adimlar.length;
+  const fark = t[n - 1] - t[0];
+  // Her denemede yön değiştiriyor ve iniş-çıkışlar genel eğilimden büyükse dalgalı sayılır
+  const zikzak = n >= 3 && yonDegisim >= adimlar.length - 1 && ortAdim >= 5 && Math.abs(egilim) < ortAdim;
+  if (zikzak) out.yon = "dalgali"; else if (egilim >= 3) out.yon = "yukseliyor"; else if (egilim <= -3) out.yon = "dusuyor";
+  else if (n >= 3 && yonDegisim >= 1 && ortAdim >= 5) out.yon = "dalgali"; else out.yon = "duragan";
+  out.metin = `${pdrNetYaz(t[0])} → ${pdrNetYaz(t[n - 1])} net (${pdrNetYaz(fark, true)}), ${n} deneme`;
+  // Ders ders: ilk ve son deneme
+  out.dersDegisim = (dersler || []).map(ds => {
+    const a = parseFloat(l[0].nets?.[ds.key]) || 0, b = parseFloat(l[n - 1].nets?.[ds.key]) || 0;
+    return { key: ds.key, label: ds.label, color: ds.color, maks: ds.maks, ilk: a, son: b, fark: b - a, oranFark: ds.maks ? (b - a) / ds.maks : 0 };
+  }).sort((x, y) => y.fark - x.fark);
+  // Uyarı: son iki denemede üst üste düşüş
+  if (n >= 3 && adimlar[adimlar.length - 1] < -0.5 && adimlar[adimlar.length - 2] < -0.5)
+    out.uyari = `Son 2 denemede üst üste düşüş var (${pdrNetYaz(t[n - 3])} → ${pdrNetYaz(t[n - 2])} → ${pdrNetYaz(t[n - 1])}).`;
+  return out;
+}
+// ===== ÖĞRENCİ DENEME GİDİŞATI BİTİŞ =====
+// Rehber Pusula: öğrenci "Gelişim Karnesi" — ders × deneme ısı tablosu, toplam net sütunları, ivme rozeti
+function PusulaGelisimKarnesi({ denemeler, dersler }) {
+  const g = useMemo(() => pdrDenemeGidisat(denemeler, dersler), [denemeler, dersler]);
+  if (g.n < 2) return null;
+  const y = PDR_DENEME_YON[g.yon], son = denemeler.slice(-6), mx = Math.max(...son.map(d => d.toplam), 1);
+  const hucre = (deger, onceki, maks) => {
+    if (onceki == null) return { bg: "#F8FAFC", fg: TEXT };
+    const o = (deger - onceki) / Math.max(1, maks);   // derse göre oransal değişim
+    if (o >= 0.05) return { bg: `rgba(26,140,91,${Math.min(0.55, 0.15 + o * 1.6)})`, fg: "#0B4A2F" };
+    if (o <= -0.05) return { bg: `rgba(192,57,43,${Math.min(0.5, 0.15 - o * 1.6)})`, fg: "#6B1A12" };
+    return { bg: "#F8FAFC", fg: TEXT };
+  };
+  return (
+    <div data-testid="gelisim-karnesi" style={{ background: "#fff", border: "1px solid #D9E2EC", borderRadius: 14, overflow: "hidden", marginBottom: 12 }}>
+      <div style={{ background: "linear-gradient(90deg,#1F3B57,#2E5A7A)", color: "#fff", padding: "9px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+        <span style={{ fontSize: 12.5, fontWeight: 800, letterSpacing: 0.3 }}>🧭 Gelişim Karnesi</span>
+        <span data-deneme-yon={g.yon} style={{ background: "#fff", color: y.renk, borderRadius: 6, padding: "2px 8px", fontSize: 11, fontWeight: 800 }}>{y.ok} {y.ad.toLocaleUpperCase("tr")}</span>
+      </div>
+      {g.uyari && <div data-deneme-uyari style={{ background: "#FFF4E5", borderBottom: "1px solid #F5C99B", color: "#7A3E00", padding: "6px 12px", fontSize: 12.5, fontWeight: 600 }}>⚠ {g.uyari}</div>}
+      <div style={{ padding: "10px 12px 4px" }}>
+        <div style={{ fontSize: 11, color: MUTED, marginBottom: 4 }}>Toplam net · {g.metin}</div>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 74 }}>
+          {son.map((d, i) => { const f = g.farklar[d.no], sonMu = i === son.length - 1;
+            return <div key={d.no} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: TEXT }}>{pdrNetYaz(d.toplam)}</span>
+              <div style={{ width: "70%", height: Math.max(4, 46 * d.toplam / mx), borderRadius: "4px 4px 0 0", background: sonMu ? "#1F3B57" : f == null ? "#A9BCCD" : f >= 1 ? "#3FA77A" : f <= -1 ? "#D9705F" : "#A9BCCD" }} />
+            </div>; })}
+        </div>
+      </div>
+      <div style={{ overflowX: "auto", padding: "4px 8px 10px" }}>
+        <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 2, fontSize: 11 }}>
+          <thead><tr>
+            <th style={{ textAlign: "left", color: MUTED, fontWeight: 700, padding: "2px 4px" }}>Ders</th>
+            {son.map(d => <th key={d.no} style={{ color: MUTED, fontWeight: 700 }}>D{d.no}</th>)}
+            <th style={{ color: "#1F3B57", fontWeight: 800 }}>Δ</th>
+          </tr></thead>
+          <tbody>{dersler.map(ds => { const dd = g.dersDegisim.find(x => x.key === ds.key);
+            return <tr key={ds.key} data-karne-ders={ds.key}>
+              <td style={{ padding: "3px 4px", fontWeight: 700, color: ds.color, whiteSpace: "nowrap" }}>{ds.label}</td>
+              {son.map((d, i) => { const v = parseFloat(d.nets?.[ds.key]) || 0, onc = i ? (parseFloat(son[i - 1].nets?.[ds.key]) || 0) : null, c = hucre(v, onc, ds.maks);
+                return <td key={d.no} style={{ background: c.bg, color: c.fg, textAlign: "center", borderRadius: 4, padding: "3px 0", fontWeight: 600 }}>{pdrNetYaz(v)}</td>; })}
+              <td style={{ textAlign: "center", fontWeight: 800, color: dd.fark >= 1 ? "#1A8C5B" : dd.fark <= -1 ? "#C0392B" : MUTED, whiteSpace: "nowrap" }}>{dd.fark >= 1 ? "▲" : dd.fark <= -1 ? "▼" : "•"} {pdrNetYaz(Math.abs(dd.fark))}</td>
+            </tr>; })}</tbody>
+        </table>
+        <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>Yeşil hücre bir önceki denemeye göre artış, kırmızı düşüş. Δ: Deneme {g.ilk.no} → Deneme {g.son.no} farkı.</div>
+      </div>
+    </div>
+  );
+}
+function PusulaDenemeFarkRozeti({ fark }) {
+  if (fark == null) return null;
+  const art = fark >= 1, dus = fark <= -1;
+  return <span data-deneme-fark style={{ alignSelf: "center", fontSize: 11, fontWeight: 800, borderRadius: 6, padding: "1px 6px", background: art ? "#E6F5EE" : dus ? "#FDECEA" : "#EEF2F6", color: art ? "#1A8C5B" : dus ? "#C0392B" : "#475569" }}>{art ? "▲" : dus ? "▼" : "•"} {pdrNetYaz(Math.abs(fark))}</span>;
+}
+
 function DenemeKarsilastirmaPaneli({ denemeler, kayitliListesi, dersler }) {
   const D = denemeKarsilastirmaVerisi(denemeler, kayitliListesi, dersler);
   const nolar = Object.keys(D).map(Number).sort((a, b) => a - b);
