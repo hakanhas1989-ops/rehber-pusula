@@ -18148,6 +18148,7 @@ function HatirlaticiEkrani({ kayitliListesi, aktifOgrenci, setAktifOgrenci, hati
   return (
     <div style={{ padding: 16, maxWidth: 1280, margin: "0 auto" }}>
       <div style={{ fontSize: 20, fontWeight: 800, marginBottom: 4, color:MOR }}>🔔 Hatırlatıcı</div>
+      <PusulaYillikTakvim hatirlatmalar={hatirlatmalar} setHatirlatmalar={setHatirlatmalar} />
       <div style={{ fontSize: 12.5, color: MUTED, marginBottom: 16, lineHeight: 1.5 }}>
         Öğrencilerle ilgili takip edilecek şeyleri buradan görebilirsin — elle ekleyebilir, ya da görüşme notunu AI ile özetlerken önerilen hatırlatmayı onaylayabilirsin. Tarihe göre otomatik gruplanır.
       </div>
@@ -22534,6 +22535,7 @@ function OgrenciYonetim({
 }) {
   const [vurgu, setVurgu] = usePdrVurgu();
   const dersler = aktifDersler(sinavTuru);
+  const [karneAcik, setKarneAcik] = useState(false);   // 🧾 öğrenci dönem karnesi
 
   const [aramaMetni, setAramaMetni] = useState("");
   const [aramaDebounce, setAramaDebounce] = useState("");
@@ -23186,7 +23188,9 @@ function OgrenciYonetim({
                 kaynastirma: pdrSeciliOgr(tumOgrenciler, seciliOgrenci, aktifOgrenci, "studentName")?.kaynastirma || []
               });
             }} style={{ background:ACCENT, color:"#fff", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight: 600, cursor:"pointer" }}>📄 Rapor</button>
+            <button data-testid="karne-ac" onClick={() => setKarneAcik(true)} style={{ background:"#1F3B57", color:"#fff", border:"none", borderRadius:8, padding:"6px 12px", fontSize:11, fontWeight: 600, cursor:"pointer" }}>🧾 Karne</button>
           </div>
+          {karneAcik && <PusulaDonemKarnesi ad={seciliOgrenci} sinif={seciliOgrenciSinif} numara={seciliOgrenciNumara} gorusmeler={ogrRec} ogrDeneme={ogrDeneme} risk={ogrRisk} dersler={dersler} aktifYil={aktifYil} onKapat={() => setKarneAcik(false)} />}
 
           {sinifGuncelleAcik && (
             <div style={{ background:ACCENT_LIGHT, border:`1px solid ${ACCENT}`, borderRadius: 12, padding:12, marginBottom:14 }}>
@@ -23887,6 +23891,349 @@ function PusulaDenemeFarkRozeti({ fark }) {
   const art = fark >= 1, dus = fark <= -1;
   return <span data-deneme-fark style={{ alignSelf: "center", fontSize: 11, fontWeight: 800, borderRadius: 6, padding: "1px 6px", background: art ? "#E6F5EE" : dus ? "#FDECEA" : "#EEF2F6", color: art ? "#1A8C5B" : dus ? "#C0392B" : "#475569" }}>{art ? "▲" : dus ? "▼" : "•"} {pdrNetYaz(Math.abs(fark))}</span>;
 }
+
+// ===== REHBER PUSULA'YA ÖZEL: örnek veri, yenilikler/destek, yıllık takvim, haftalık özet, dönem karnesi =====
+function pusulaTarih(d) { return String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0") + "." + d.getFullYear(); }
+function pusulaGunOnce(n) { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - n); return pusulaTarih(d); }
+// Eğitim yılının başladığı takvim yılı ("2026-2027" → 2026; yoksa bugüne göre)
+function pusulaYilBasi(aktifYil) { const m = /^(\d{4})/.exec(String(aktifYil || "")); if (m) return +m[1]; const d = new Date(); return d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1; }
+
+// ── 1) ÖRNEK VERİYLE DENEME MODU ──
+// Hesap boşken programı tanımak için sahte bir sınıf yüklenir. Her kayıt "_ornek: true" taşır;
+// "Örnek veriyi sil" yalnızca bunları siler, kullanıcının kendi eklediklerine dokunmaz.
+const PUSULA_ORNEK_ADLAR = [["Elif", "Ka"], ["Yusuf", "De"], ["Zeynep", "Ar"], ["Ömer", "Yı"], ["Ecrin", "Şa"], ["Kerem", "Öz"], ["Defne", "Ko"], ["Mert", "Ay"], ["Nehir", "Ça"], ["Eymen", "Pa"], ["Azra", "Tu"], ["Alparslan", "Bi"]];
+function pusulaOrnekVeriUret(aktifYil, sinavTuru) {
+  let s = 11; const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }, ri = (a, b) => a + Math.floor(r() * (b - a + 1));
+  const ogrenciler = PUSULA_ORNEK_ADLAR.map(([ad, sy], i) => ({ studentName: `${ad} ${sy}${"*".repeat(4)}`, className: i < 6 ? "8-A" : i < 9 ? "7-B" : "6-C", numara: String(201 + i), yil: aktifYil, _ornek: true }));
+  const konular = [["Sınav Kaygısı", ""], ["Akademik", ""], ["Akran / Zorbalık", "Akran Çatışması"], ["Duygusal", "Kaygı"], ["Aile", "İletişim Sorunu"], ["Kariyer / Gelecek Planlama", ""], ["Davranış", "Dikkat / Hareketlilik"]];
+  const ozet = {
+    "Sınav Kaygısı": "Denemelerden önce uyuyamadığını ve karın ağrısı olduğunu anlattı. Nefes egzersizi birlikte çalışıldı, bir hafta günlük tutması istendi.",
+    "Akademik": "Matematikte konu eksikleri olduğunu söyledi. Haftalık çalışma planı birlikte hazırlandı, ilk hafta takip edilecek.",
+    "Akran / Zorbalık": "Teneffüste bir arkadaşıyla tartıştığını anlattı. Duygularını ifade etme ve atılganlık üzerine konuşuldu.",
+    "Duygusal": "Son haftalarda kendini gergin hissettiğini söyledi. Kaygı anında neler yapabileceği birlikte listelendi.",
+    "Aile": "Evde ödev saatleri yüzünden tartışma yaşandığını anlattı. Veli ile görüşme planlandı.",
+    "Kariyer / Gelecek Planlama": "İlgi alanları ve lise türleri hakkında konuşuldu. Meslek tanıma etkinliği önerildi.",
+    "Davranış": "Derste dikkatinin çabuk dağıldığını söyledi. Oturma yeri ve kısa molalar için öğretmenle görüşülecek.",
+  };
+  const records = [];
+  ogrenciler.forEach((o, i) => {
+    const n = i % 4 === 3 ? 1 : ri(2, 4), k = konular[i % konular.length];
+    for (let j = 0; j < n; j++) {
+      const gun = j === n - 1 && i % 3 === 0 ? ri(0, 5) : ri(8, 50) - j * 6;
+      records.push({ id: "ornek-r" + i + "-" + j, studentName: o.studentName, className: o.className, numara: o.numara, date: pusulaGunOnce(Math.max(0, gun)), saat: "10:" + String(10 + j * 5), meetingType: j === 1 && i % 5 === 0 ? "Veli" : "Öğrenci", topic: k[0], altKonu: k[1], raw: "", summary: ozet[k[0]], olcum: r() < 0.7 ? { iyi: ri(3, 9), seans: ri(6, 10) } : undefined, _ornek: true });
+    }
+  });
+  const riskListesi = [
+    { id: "ornek-k1", studentName: ogrenciler[0].studentName, className: "8-A", numara: ogrenciler[0].numara, riskTuru: "Duygusal", oncelik: "Yüksek", aciklama: "Sınav döneminde yoğun kaygı, uyku sorunu.", tarih: pusulaGunOnce(30), _ornek: true },
+    { id: "ornek-k2", studentName: ogrenciler[4].studentName, className: "8-A", numara: ogrenciler[4].numara, riskTuru: "Akademik", oncelik: "Orta", aciklama: "Denemelerde üst üste düşüş.", tarih: pusulaGunOnce(12), _ornek: true },
+    { id: "ornek-k3", studentName: ogrenciler[8].studentName, className: "7-B", numara: ogrenciler[8].numara, riskTuru: "Akran / Zorbalık", oncelik: "Orta", aciklama: "Akran çatışması, izleniyor.", tarih: pusulaGunOnce(45), _ornek: true },
+  ];
+  const dersler = aktifDersler(sinavTuru || "lgs"), denemeler = {};
+  ogrenciler.slice(0, 6).forEach((o, i) => {
+    const egilim = i === 4 ? -1 : i % 2 ? 1 : 0.4, d = {};
+    for (let no = 1; no <= 4; no++) {
+      const nets = {}; dersler.forEach(ds => { const taban = ds.maks * (0.45 + (i % 3) * 0.1), v = Math.max(0, Math.min(ds.maks, taban + egilim * (no - 1) * ds.maks * 0.06 + (r() - 0.5) * ds.maks * 0.1)); nets[ds.key] = String(Math.round(v * 3) / 3 > 0 ? +(Math.round(v * 3) / 3).toFixed(2) : 0); });
+      d[no] = { ...nets, girisTarihi: pusulaGunOnce(70 - no * 14) };
+    }
+    denemeler[pdrOgrAnahtar(o.studentName, o.className, o.numara)] = d;
+  });
+  const hatirlatmalar = [
+    { id: "ornek-h1", studentName: ogrenciler[0].studentName, className: "8-A", numara: ogrenciler[0].numara, metin: "Kaygı günlüğünü birlikte değerlendir", tarih: pusulaGunOnce(0), tur: "genel", ramTarihi: "", kaynak: "manuel", olusturmaTarihi: pusulaGunOnce(7), tamamlandi: false, _ornek: true },
+    { id: "ornek-h2", studentName: ogrenciler[6].studentName, className: "7-B", numara: ogrenciler[6].numara, metin: "Veli görüşmesi", tarih: pusulaGunOnce(-3), tur: "genel", ramTarihi: "", kaynak: "manuel", olusturmaTarihi: pusulaGunOnce(5), tamamlandi: false, _ornek: true },
+    { id: "ornek-h3", studentName: ogrenciler[4].studentName, className: "8-A", numara: ogrenciler[4].numara, metin: "Çalışma planı takibi", tarih: pusulaGunOnce(2), tur: "genel", ramTarihi: "", kaynak: "manuel", olusturmaTarihi: pusulaGunOnce(10), tamamlandi: false, _ornek: true },
+  ];
+  return { ogrenciler, records, riskListesi, denemeler, hatirlatmalar };
+}
+function PusulaOrnekVeriKarti({ onYukle, yukleniyor }) {
+  return (
+    <div data-testid="ornek-veri-karti" style={{ margin: "12px 16px 0", background: "linear-gradient(135deg,#1F3B57,#2E5A7A)", color: "#fff", borderRadius: 16, padding: "14px 16px", boxShadow: "0 8px 22px rgba(31,59,87,0.28)" }}>
+      <div style={{ fontSize: 14, fontWeight: 800 }}>🧭 Rehber Pusula'ya hoş geldin</div>
+      <div style={{ fontSize: 12.5, opacity: 0.9, marginTop: 4, lineHeight: 1.5 }}>Programı tanımak için örnek bir sınıf yükleyebilirsin: 12 öğrenci, görüşmeler, denemeler, risk kayıtları ve hatırlatmalar. Hepsi sahtedir; istediğin an tek dokunuşla silinir, kendi eklediklerine dokunulmaz.</div>
+      <button data-testid="ornek-yukle" onClick={onYukle} disabled={yukleniyor} style={{ marginTop: 10, padding: "9px 14px", borderRadius: 10, border: "none", background: "#fff", color: "#1F3B57", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>{yukleniyor ? "⏳ Yükleniyor…" : "🎓 Örnek veriyle dene"}</button>
+    </div>
+  );
+}
+function PusulaOrnekVeriBandi({ onSil }) {
+  return (
+    <div data-testid="ornek-veri-bandi" style={{ background: "#1F3B57", color: "#fff", padding: "7px 16px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <span style={{ fontSize: 12.5, fontWeight: 600, flex: 1 }}>🎓 Örnek veri yüklü. Kendi öğrencilerini eklemeden önce silebilirsin.</span>
+      <button data-testid="ornek-sil" onClick={onSil} style={{ padding: "5px 11px", borderRadius: 8, border: "1px solid rgba(255,255,255,0.6)", background: "transparent", color: "#fff", fontWeight: 800, fontSize: 11, cursor: "pointer" }}>Örnek veriyi sil</button>
+    </div>
+  );
+}
+
+// ── 2) NELER YENİ + DESTEK ──
+const PUSULA_SURUM = "2026.12.13";
+const PUSULA_YENILIKLER = [
+  { surum: "2026.12.13", tarih: "13.12.2026", maddeler: [
+    "🧭 Öğrencinin Deneme sekmesinde Gelişim Karnesi: ders ders artış/düşüş tablosu ve toplam net grafiği",
+    "📄 Deneme toplu yüklemede MEBİ sonuç PDF'i — telefonda okunur, yapay zekâ gerekmez",
+    "📅 Hatırlatıcı'da rehberlik yıllık takvimi: hazır işleri tek dokunuşla hatırlatıcıya ekle",
+    "📋 Açılışta \"Bu hafta\" kartı: görüşmeler, takipteki riskler, düşüşteki denemeler, yaklaşan hatırlatmalar",
+    "🧾 Öğrenci dönem karnesi: tek sayfalık özet, PDF olarak paylaşılabilir",
+    "🎓 Örnek veriyle deneme modu ve 💬 destek/öneri gönderme",
+  ] },
+];
+function PusulaNelerYeni({ onKapat }) {
+  return (
+    <div onClick={onKapat} style={{ position: "fixed", inset: 0, background: "rgba(15,25,35,0.55)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div data-testid="neler-yeni" onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: 18, maxWidth: 420, width: "100%", maxHeight: "80vh", overflowY: "auto", boxShadow: "0 18px 50px rgba(0,0,0,0.3)" }}>
+        <div style={{ background: "linear-gradient(135deg,#1F3B57,#2E5A7A)", color: "#fff", padding: "14px 16px", borderRadius: "18px 18px 0 0" }}>
+          <div style={{ fontSize: 15, fontWeight: 800 }}>🆕 Rehber Pusula'da yenilikler</div>
+          <div style={{ fontSize: 11, opacity: 0.8 }}>Sürüm {PUSULA_SURUM}</div>
+        </div>
+        <div style={{ padding: "12px 16px" }}>
+          {PUSULA_YENILIKLER.map(y => <div key={y.surum} style={{ marginBottom: 10 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: MUTED, marginBottom: 4 }}>{y.tarih}</div>
+            {y.maddeler.map((m, i) => <div key={i} style={{ fontSize: 12.5, color: TEXT, lineHeight: 1.5, padding: "4px 0", borderBottom: "1px dashed #E5EAF0" }}>{m}</div>)}
+          </div>)}
+          <button data-testid="neler-yeni-tamam" onClick={onKapat} style={{ width: "100%", padding: 10, borderRadius: 10, border: "none", background: "#1F3B57", color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>Tamam</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+// Destek mesajı Firestore'daki "destek" koleksiyonuna yazılır; yalnızca yönetici okur.
+// Öğrenci adı yazılmasın diye kayıtlı öğrenci adları metinde aranır ve uyarılır.
+function pusulaMetindeOgrenciAdi(metin, ogrenciler) {
+  const m = " " + String(metin || "").toLocaleLowerCase("tr").replace(/[^\p{L}\s]/gu, " ") + " ";
+  const bul = new Set();
+  (ogrenciler || []).forEach(o => { const ad = String(o.studentName || "").split(/\s+/)[0].toLocaleLowerCase("tr"); if (ad.length >= 3 && m.includes(" " + ad + " ")) bul.add(String(o.studentName).split(/\s+/)[0]); });
+  return [...bul];
+}
+function PusulaDestekFormu({ onKapat, ogrenciler }) {
+  const [tur, setTur] = useState("Sorun"), [mesaj, setMesaj] = useState(""), [durum, setDurum] = useState(""), [onay, setOnay] = useState(false);
+  const adlar = pusulaMetindeOgrenciAdi(mesaj, ogrenciler);
+  async function gonder() {
+    if (!mesaj.trim()) return;
+    if (adlar.length && !onay) { setOnay(true); return; }
+    setDurum("⏳");
+    try {
+      const u = window.pdrAuth && window.pdrAuth.currentUser;
+      if (!u || !window.pdrDb) throw new Error("Oturum yok");
+      await window.pdrDb.collection("destek").add({ uid: u.uid, email: u.email || "", tur, mesaj: mesaj.trim().slice(0, 1900), surum: PUSULA_SURUM, cihaz: String(navigator.userAgent || "").slice(0, 120), tarih: Date.now(), durum: "yeni" });
+      setDurum("ok");
+    } catch (e) { setDurum("hata"); }
+  }
+  return (
+    <div onClick={onKapat} style={{ position: "fixed", inset: 0, background: "rgba(15,25,35,0.55)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div data-testid="destek-formu" onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: 18, maxWidth: 420, width: "100%", padding: 16, boxShadow: "0 18px 50px rgba(0,0,0,0.3)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div style={{ fontSize: 15, fontWeight: 800, color: "#1F3B57" }}>💬 Destek ve öneri</div>
+          <button onClick={onKapat} style={{ background: "none", border: "none", fontSize: 16, color: MUTED, cursor: "pointer" }}>✕</button>
+        </div>
+        {durum === "ok" ? <div style={{ fontSize: 12.5, color: "#1A8C5B", fontWeight: 600, margin: "14px 0", lineHeight: 1.5 }}>✓ Mesajın iletildi. Teşekkürler! Gerekirse kayıtlı e-posta adresinden dönüş yapılır.</div> : <>
+          <div style={{ display: "flex", gap: 6, margin: "10px 0" }}>{["Sorun", "Öneri", "Soru"].map(t => <button key={t} onClick={() => setTur(t)} style={{ flex: 1, padding: "7px 0", borderRadius: 10, border: `1.5px solid ${tur === t ? "#1F3B57" : BORDER}`, background: tur === t ? "#1F3B57" : "#fff", color: tur === t ? "#fff" : TEXT, fontWeight: 700, fontSize: 12.5, cursor: "pointer" }}>{t}</button>)}</div>
+          <textarea data-testid="destek-mesaj" value={mesaj} onChange={e => { setMesaj(e.target.value); setOnay(false); }} rows={5} placeholder={tur === "Sorun" ? "Ne yaparken, hangi ekranda oldu? Ne bekliyordun, ne oldu?" : "Yazmak istediğin…"} style={{ width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 10, border: `1px solid ${BORDER}`, fontSize: 12.5, fontFamily: "inherit", resize: "vertical" }} />
+          <div style={{ fontSize: 11, color: MUTED, marginTop: 4, lineHeight: 1.45 }}>🔒 Lütfen öğrenci adı ya da kişisel bilgi yazma. Mesajla birlikte yalnızca e-posta adresin, program sürümü ve cihaz türü gider.</div>
+          {adlar.length > 0 && <div data-testid="destek-ad-uyari" style={{ marginTop: 6, background: "#FFF4E5", color: "#7A3E00", borderRadius: 8, padding: "6px 9px", fontSize: 12.5, fontWeight: 600 }}>⚠ Mesajda kayıtlı öğrenci adı olabilir: {adlar.join(", ")}. Çıkarmanı öneririm.{onay ? " Yine de göndermek için tekrar dokun." : ""}</div>}
+          {durum === "hata" && <div style={{ marginTop: 6, color: "#C0392B", fontSize: 12.5, fontWeight: 600 }}>Gönderilemedi. İnternet bağlantını kontrol edip tekrar dene.</div>}
+          <button data-testid="destek-gonder" onClick={gonder} disabled={!mesaj.trim() || durum === "⏳"} style={{ width: "100%", marginTop: 10, padding: 10, borderRadius: 10, border: "none", background: mesaj.trim() ? "#1F3B57" : BORDER, color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>{durum === "⏳" ? "⏳ Gönderiliyor…" : "Gönder"}</button>
+        </>}
+      </div>
+    </div>
+  );
+}
+// Yönetici: gelen destek mesajları
+function PusulaDestekMesajlari() {
+  const [liste, setListe] = useState(null), [hata, setHata] = useState("");
+  useEffect(() => {
+    if (!window.pdrDb) return;
+    const unsub = window.pdrDb.collection("destek").onSnapshot(snap => { const l = []; snap.forEach(d => l.push({ id: d.id, ...d.data() })); l.sort((a, b) => (b.tarih || 0) - (a.tarih || 0)); setListe(l); },
+      e => setHata("Destek mesajları okunamadı (Firestore kuralı eklenmemiş olabilir)."));
+    return () => { try { unsub(); } catch (e) {} };
+  }, []);
+  const isaretle = async (m) => { try { await window.pdrDb.collection("destek").doc(m.id).update({ durum: m.durum === "yeni" ? "okundu" : "yeni" }); } catch (e) {} };
+  const sil = async (m) => { if (!pdrSilOnay("Bu destek mesajı")) return; try { await window.pdrDb.collection("destek").doc(m.id).delete(); } catch (e) {} };
+  const yeni = (liste || []).filter(m => m.durum === "yeni").length;
+  return (
+    <div data-testid="destek-mesajlari" style={{ background: CARD, border: `1px solid ${BORDER}`, borderRadius: 12, padding: 12, margin: "12px 0" }}>
+      <div style={{ fontSize: 12.5, fontWeight: 800, color: "#1F3B57", marginBottom: 6 }}>💬 Destek mesajları {yeni ? <span style={{ background: "#C0392B", color: "#fff", borderRadius: 10, padding: "1px 7px", fontSize: 11 }}>{yeni} yeni</span> : null}</div>
+      {hata ? <div style={{ fontSize: 12.5, color: "#B45309" }}>{hata}</div> : liste === null ? <div style={{ fontSize: 12.5, color: MUTED }}>Yükleniyor…</div> : !liste.length ? <div style={{ fontSize: 12.5, color: MUTED }}>Henüz mesaj yok.</div>
+        : liste.map(m => <div key={m.id} style={{ borderTop: "1px solid #EEF2F6", padding: "7px 0", opacity: m.durum === "yeni" ? 1 : 0.65 }}>
+          <div style={{ fontSize: 11, color: MUTED }}><b style={{ color: m.tur === "Sorun" ? "#C0392B" : "#1F3B57" }}>{m.tur}</b> · {m.email} · {m.tarih ? new Date(m.tarih).toLocaleString("tr-TR") : ""} · v{m.surum}</div>
+          <div style={{ fontSize: 12.5, color: TEXT, whiteSpace: "pre-wrap", margin: "3px 0" }}>{m.mesaj}</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button onClick={() => isaretle(m)} style={{ padding: "3px 9px", borderRadius: 8, border: `1px solid ${BORDER}`, background: "#fff", fontSize: 11, cursor: "pointer" }}>{m.durum === "yeni" ? "✓ Okundu" : "↺ Yeni yap"}</button>
+            {m.email && <a href={`mailto:${m.email}?subject=${encodeURIComponent("Rehber Pusula — " + m.tur)}`} style={{ padding: "3px 9px", borderRadius: 8, border: `1px solid ${BORDER}`, background: "#fff", fontSize: 11, color: TEXT, textDecoration: "none" }}>✉ Yanıtla</a>}
+            <button onClick={() => sil(m)} style={{ padding: "3px 9px", borderRadius: 8, border: "1px solid #F5C6C0", background: "#fff", color: "#C0392B", fontSize: 11, cursor: "pointer" }}>Sil</button>
+          </div>
+        </div>)}
+    </div>
+  );
+}
+
+// ── 3) REHBERLİK YILLIK TAKVİMİ ──
+// ay: 9-12 eğitim yılının ilk takvim yılı, 1-8 ikinci takvim yılı. "tahmini" olanlar MEB duyurusuna göre düzeltilmeli.
+const PUSULA_YILLIK_TAKVIM = [
+  { id: "t-plan", ay: 9, gun: 20, grup: "Planlama", metin: "Rehberlik yıllık çalışma planını hazırla / teslim et", tahmini: true },
+  { id: "t-oryantasyon", ay: 9, gun: 15, grup: "Planlama", metin: "Yeni gelen öğrenciler için okula uyum (oryantasyon) çalışması", tahmini: true },
+  { id: "t-taniima", ay: 10, gun: 1, grup: "Öğrenci tanıma", metin: "Öğrenci tanıma formları ve risk taraması", tahmini: true },
+  { id: "t-ruh", ay: 10, gun: 10, grup: "Belirli gün", metin: "10 Ekim Dünya Ruh Sağlığı Günü etkinliği" },
+  { id: "t-veli1", ay: 10, gun: 20, grup: "Veli", metin: "1. dönem veli toplantısı ve veli bilgilendirmesi", tahmini: true },
+  { id: "t-sosyometri", ay: 11, gun: 3, grup: "Öğrenci tanıma", metin: "Sınıflarda sosyometri uygulaması", tahmini: true },
+  { id: "t-cocuk", ay: 11, gun: 20, grup: "Belirli gün", metin: "20 Kasım Dünya Çocuk Hakları Günü etkinliği" },
+  { id: "t-engelli", ay: 12, gun: 3, grup: "Belirli gün", metin: "3 Aralık Dünya Engelliler Günü — kaynaştırma öğrencileri için farkındalık" },
+  { id: "t-donem1", ay: 1, gun: 10, grup: "Rapor", metin: "1. dönem rehberlik faaliyetlerinin değerlendirilmesi / dönem raporu", tahmini: true },
+  { id: "t-veli2", ay: 2, gun: 20, grup: "Veli", metin: "2. dönem veli toplantısı", tahmini: true },
+  { id: "t-yesilay", ay: 3, gun: 1, grup: "Belirli gün", metin: "1 Mart Yeşilay Haftası — bağımlılıkla mücadele etkinliği" },
+  { id: "t-down", ay: 3, gun: 21, grup: "Belirli gün", metin: "21 Mart Dünya Down Sendromu Farkındalık Günü" },
+  { id: "t-meslek", ay: 3, gun: 15, grup: "Kariyer", metin: "Meslek tanıtım çalışmaları ve lise türleri bilgilendirmesi (8. sınıf)", tahmini: true },
+  { id: "t-otizm", ay: 4, gun: 2, grup: "Belirli gün", metin: "2 Nisan Dünya Otizm Farkındalık Günü" },
+  { id: "t-lise", ay: 4, gun: 15, grup: "Kariyer", metin: "Lise tanıtım günleri / okul ziyaretleri (8. sınıf)", tahmini: true },
+  { id: "t-lgs", ay: 5, gun: 20, grup: "Sınav", metin: "LGS öncesi sınav kaygısı ve motivasyon çalışması — sınav tarihini MEB duyurusundan kontrol et", tahmini: true },
+  { id: "t-yilsonu", ay: 6, gun: 10, grup: "Rapor", metin: "Yıl sonu rehberlik faaliyet raporunu hazırla", tahmini: true },
+  { id: "t-devir", ay: 6, gun: 20, grup: "Planlama", metin: "Öğrenci dosyalarının devri / bir sonraki yıl için notlar", tahmini: true },
+  { id: "t-tercih", ay: 7, gun: 1, grup: "Kariyer", metin: "LGS tercih danışmanlığı dönemi — tercih tarihlerini MEB duyurusundan kontrol et", tahmini: true },
+];
+function pusulaTakvimTarihi(t, yilBasi) { const y = t.ay >= 9 ? yilBasi : yilBasi + 1; return String(t.gun).padStart(2, "0") + "." + String(t.ay).padStart(2, "0") + "." + y; }
+function PusulaYillikTakvim({ hatirlatmalar, setHatirlatmalar, aktifYil }) {
+  const [acik, setAcik] = useState(false), [secili, setSecili] = useState(null), [mesaj, setMesaj] = useState("");
+  const yb = pusulaYilBasi(aktifYil), bugun = pdrTarihMs(today());
+  const ekli = new Set((hatirlatmalar || []).filter(h => h.kaynak === "takvim" && h.takvimYil === yb).map(h => h.takvimId));
+  const liste = PUSULA_YILLIK_TAKVIM.map(t => ({ ...t, tarih: pusulaTakvimTarihi(t, yb) })).sort((a, b) => pdrTarihMs(a.tarih) - pdrTarihMs(b.tarih));
+  const sec = secili || new Set(liste.filter(t => !ekli.has(t.id) && pdrTarihMs(t.tarih) >= bugun).map(t => t.id));
+  async function ekle() {
+    const yeni = liste.filter(t => sec.has(t.id) && !ekli.has(t.id)).map(t => ({ id: uid(), studentName: "📅 Rehberlik takvimi", className: "", numara: "", metin: t.metin + (t.tahmini ? " (tarih tahmini, gerekirse düzenle)" : ""), tarih: t.tarih, tur: "genel", ramTarihi: "", kaynak: "takvim", takvimId: t.id, takvimYil: yb, olusturmaTarihi: today(), tamamlandi: false }));
+    if (!yeni.length) return;
+    const l = [...(hatirlatmalar || []), ...yeni]; setHatirlatmalar(l); await saveHatirlatmalar(l);
+    setSecili(null); setMesaj(`✓ ${yeni.length} iş hatırlatıcıya eklendi.`);
+  }
+  const ayAd = ["", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+  return (
+    <div data-testid="yillik-takvim" style={{ background: "#fff", border: "1px solid #D9E2EC", borderRadius: 14, marginBottom: 12, overflow: "hidden" }}>
+      <button onClick={() => setAcik(v => !v)} style={{ width: "100%", textAlign: "left", background: "linear-gradient(90deg,#1F3B57,#2E5A7A)", color: "#fff", border: "none", padding: "10px 12px", fontSize: 12.5, fontWeight: 800, cursor: "pointer", display: "flex", justifyContent: "space-between" }}>
+        <span>📅 Rehberlik yıllık takvimi · {yb}-{yb + 1}</span><span>{ekli.size ? `${ekli.size} eklendi · ` : ""}{acik ? "▲" : "▼"}</span>
+      </button>
+      {acik && <div style={{ padding: "8px 12px 12px" }}>
+        <div style={{ fontSize: 11, color: MUTED, marginBottom: 6, lineHeight: 1.45 }}>Yıl boyunca yapılacak rehberlik işleri. Seçtiklerin hatırlatıcıya eklenir. "Tahmini" yazanların tarihi okulunun ve MEB'in takvimine göre değişebilir; ekledikten sonra hatırlatıcıdan düzenleyebilirsin.</div>
+        {liste.map((t, i) => { const gecti = pdrTarihMs(t.tarih) < bugun, var_ = ekli.has(t.id), yeniAy = !i || liste[i - 1].ay !== t.ay;
+          return <div key={t.id}>
+            {yeniAy && <div style={{ fontSize: 11, fontWeight: 800, color: "#1F3B57", marginTop: 8, marginBottom: 2 }}>{ayAd[t.ay].toLocaleUpperCase("tr")}</div>}
+            <label data-takvim-is={t.id} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "4px 0", opacity: gecti && !var_ ? 0.5 : 1, cursor: var_ ? "default" : "pointer" }}>
+              <input type="checkbox" disabled={var_} checked={var_ || sec.has(t.id)} onChange={e => { const s = new Set(sec); e.target.checked ? s.add(t.id) : s.delete(t.id); setSecili(s); setMesaj(""); }} style={{ marginTop: 2 }} />
+              <span style={{ fontSize: 12.5, color: TEXT, lineHeight: 1.4, flex: 1 }}><b style={{ color: "#2E5A7A" }}>{t.tarih.slice(0, 5)}</b> {t.metin}{t.tahmini ? <span style={{ fontSize: 11, color: MUTED }}> · tahmini</span> : null}{var_ ? <span style={{ fontSize: 11, color: "#1A8C5B", fontWeight: 700 }}> · eklendi</span> : null}</span>
+            </label>
+          </div>; })}
+        {mesaj && <div style={{ fontSize: 12.5, color: "#1A8C5B", fontWeight: 600, marginTop: 6 }}>{mesaj}</div>}
+        <button data-testid="takvim-ekle" onClick={ekle} disabled={![...sec].some(id => !ekli.has(id))} style={{ width: "100%", marginTop: 8, padding: 9, borderRadius: 10, border: "none", background: [...sec].some(id => !ekli.has(id)) ? "#1F3B57" : BORDER, color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>Seçilenleri hatırlatıcıya ekle ({[...sec].filter(id => !ekli.has(id)).length})</button>
+      </div>}
+    </div>
+  );
+}
+
+// ── 4) BU HAFTA KARTI ──
+function pusulaHaftaVerisi({ records, riskListesi, hatirlatmalar, denemeler, ogrenciler, sinavTuru, aktifYil }) {
+  const bugun = pdrTarihMs(today()), gun = 86400000;
+  const aktif = (ogrenciler || []).filter(o => !o.yil || !aktifYil || o.yil === aktifYil);
+  const gorusme = (records || []).filter(r => { const t = pdrTarihMs(r.date); return t && t > bugun - 7 * gun && t <= bugun; });
+  const acikRisk = (riskListesi || []).filter(r => !r.kapandi);
+  // Riskte olup 30 günden uzun süredir görüşülmeyenler
+  const sonGorusme = (r) => Math.max(0, ...(records || []).filter(x => pdrAyniOgrenci(x.studentName, x.className, r.studentName, r.className, x.numara, r.numara)).map(x => pdrTarihMs(x.date) || 0));
+  const unutulan = acikRisk.filter(r => { const s = sonGorusme(r); return !s || bugun - s > 30 * gun; });
+  const dersler = aktifDersler(sinavTuru || "lgs"), dusus = [];
+  aktif.forEach(o => {
+    const d = pdrSozlukOku(denemeler || {}, o.studentName, o.className, o.numara); if (!d) return;
+    const l = Object.entries(d).filter(([k]) => /^\d+$/.test(k)).sort((a, b) => a[0] - b[0]).map(([no, nets]) => ({ no: +no, nets, toplam: dersler.reduce((s, ds) => s + (parseFloat(nets[ds.key]) || 0), 0) }));
+    const g = pdrDenemeGidisat(l, dersler); if (g.yon === "dusuyor" || g.uyari) dusus.push(o);
+  });
+  const yakin = (hatirlatmalar || []).filter(h => !h.tamamlandi && pdrKalanGunHesapla(pdrHatirlatmaEfektifTarih(h)) <= 7);
+  const geciken = yakin.filter(h => pdrKalanGunHesapla(pdrHatirlatmaEfektifTarih(h)) < 0);
+  return { gorusme, ogrSayi: new Set(gorusme.map(r => r.studentName + "|" + r.className)).size, acikRisk, unutulan, dusus, yakin, geciken };
+}
+function PusulaHaftaKarti(props) {
+  const { setTab } = props;
+  const anahtar = "rpusula-hafta-kapali";
+  const [kapali, setKapali] = useState(() => { try { return localStorage.getItem(anahtar) === today(); } catch (e) { return false; } });
+  const v = useMemo(() => pusulaHaftaVerisi(props), [props.records, props.riskListesi, props.hatirlatmalar, props.denemeler, props.ogrenciler, props.sinavTuru, props.aktifYil]);
+  if (kapali) return null;
+  const kutular = [
+    { id: "gorusme", sayi: v.gorusme.length, ad: "görüşme", alt: v.ogrSayi ? `${v.ogrSayi} öğrenci` : "son 7 gün", renk: "#2E5A7A", git: "ogrenciler" },
+    { id: "risk", sayi: v.acikRisk.length, ad: "takipte risk", alt: v.unutulan.length ? `${v.unutulan.length}'i 30+ gündür görülmedi` : "hepsi güncel", renk: v.unutulan.length ? "#C0392B" : "#B45309", git: "risk", vurgu: v.unutulan.length > 0 },
+    { id: "deneme", sayi: v.dusus.length, ad: "denemede düşüş", alt: v.dusus.length ? "öğrenci" : "düşüş yok", renk: v.dusus.length ? "#C0392B" : "#1A8C5B", git: "deneme", vurgu: v.dusus.length > 0 },
+    { id: "hatirlatma", sayi: v.yakin.length, ad: "hatırlatma", alt: v.geciken.length ? `${v.geciken.length} gecikmiş` : "7 gün içinde", renk: v.geciken.length ? "#C0392B" : "#6B4FB0", git: "hatirlatici", vurgu: v.geciken.length > 0 },
+  ];
+  return (
+    <div data-testid="hafta-karti" style={{ margin: "10px 12px 2px", background: "#fff", border: "1px solid #D9E2EC", borderRadius: 16, padding: "10px 10px 8px", boxShadow: "0 6px 16px rgba(31,59,87,0.10)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px 6px" }}>
+        <span style={{ fontSize: 12.5, fontWeight: 800, color: "#1F3B57" }}>🧭 Bu hafta <span style={{ fontWeight: 600, color: MUTED, fontSize: 11 }}>· {pusulaGunOnce(6).slice(0, 5)} – {today().slice(0, 5)}</span></span>
+        <button data-testid="hafta-kapat" title="Bugün gizle" onClick={() => { try { localStorage.setItem(anahtar, today()); } catch (e) {} setKapali(true); }} style={{ background: "none", border: "none", color: MUTED, fontSize: 14, cursor: "pointer" }}>✕</button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+        {kutular.map(k => <button key={k.id} data-hafta={k.id} onClick={() => setTab(k.git)} style={{ background: k.vurgu ? "#FFF5F3" : "#F6F9FC", border: `1px solid ${k.vurgu ? "#F3C3BC" : "#E3EAF2"}`, borderRadius: 12, padding: "8px 4px", cursor: "pointer", textAlign: "center" }}>
+          <div style={{ fontSize: 20, fontWeight: 800, color: k.renk, lineHeight: 1.1 }}>{k.sayi}</div>
+          <div style={{ fontSize: 11, fontWeight: 700, color: TEXT, lineHeight: 1.25, marginTop: 2 }}>{k.ad}</div>
+          <div style={{ fontSize: 10.5, color: k.vurgu ? k.renk : MUTED, lineHeight: 1.25, marginTop: 2 }}>{k.alt}</div>
+        </button>)}
+      </div>
+    </div>
+  );
+}
+
+// ── 5) ÖĞRENCİ DÖNEM KARNESİ ──
+// Tek sayfalık özet: görüşme sayısı ve konuları (not içeriği yok), iyi oluş seyri, deneme gidişatı, risk durumu,
+// danışmanın kısa notu. PDF olarak paylaşılabilir; istenirse ad gizlenip yalnızca numara yazılır.
+function pusulaDonemAraligi(donem, aktifYil) {
+  const yb = pusulaYilBasi(aktifYil), ms = (g, a, y) => new Date(y, a - 1, g, 12).getTime();
+  if (donem === "1") return { bas: ms(1, 9, yb), son: ms(31, 1, yb + 1), ad: `1. dönem (${yb}-${yb + 1})` };
+  if (donem === "2") return { bas: ms(1, 2, yb + 1), son: ms(31, 8, yb + 1), ad: `2. dönem (${yb}-${yb + 1})` };
+  return { bas: ms(1, 9, yb), son: ms(31, 8, yb + 1), ad: `${yb}-${yb + 1} eğitim yılı` };
+}
+function PusulaDonemKarnesi({ ad, sinif, numara, gorusmeler, ogrDeneme, risk, dersler, aktifYil, onKapat }) {
+  const [donem, setDonem] = useState(() => { const a = new Date().getMonth() + 1; return a >= 2 && a <= 8 ? "2" : "1"; });
+  const [adGizle, setAdGizle] = useState(false), [not, setNot] = useState(""), [durum, setDurum] = useState("");
+  const kagit = useRef(null);
+  const ar = pusulaDonemAraligi(donem, aktifYil);
+  const icinde = (t) => { const m = pdrTarihMs(t); return m && m >= ar.bas && m <= ar.son; };
+  const g = (gorusmeler || []).filter(r => icinde(r.date)).sort((a, b) => pdrTarihMs(a.date) - pdrTarihMs(b.date));
+  const ogrG = g.filter(r => (r.meetingType || "Öğrenci") === "Öğrenci"), veliG = g.filter(r => r.meetingType === "Veli");
+  const konular = {}; g.forEach(r => { if (r.topic) konular[r.topic] = (konular[r.topic] || 0) + 1; });
+  const iyi = (typeof pdrOlcumNoktalari === "function" ? pdrOlcumNoktalari(g) : []).filter(x => x.iyi !== null).map(x => x.iyi);
+  const denL = Object.entries(ogrDeneme || {}).filter(([k, v]) => /^\d+$/.test(k) && (!v.girisTarihi || icinde(v.girisTarihi))).sort((a, b) => a[0] - b[0]).map(([no, nets]) => ({ no: +no, nets, toplam: dersler.reduce((s, d) => s + (parseFloat(nets[d.key]) || 0), 0) }));
+  const dg = pdrDenemeGidisat(denL, dersler), y = dg.yon && PDR_DENEME_YON[dg.yon];
+  const acikRisk = (risk || []).filter(r => !r.kapandi);
+  const gorunenAd = adGizle ? (numara ? `Öğrenci No: ${numara}` : "Öğrenci") : ad;
+  async function pdf() {
+    setDurum("⏳");
+    try { const el = kagit.current.cloneNode(true); const dosya = await pdrRaporPdfUret(el, `Donem_Karnesi_${(adGizle ? "No_" + (numara || "") : ad).replace(/[^\p{L}\p{N}]+/gu, "_")}`, true); const s = await pdrRaporPdfGonder(dosya, "Öğrenci dönem karnesi", ""); setDurum(s === "vazgecildi" ? "" : "✓ PDF hazır"); }
+    catch (e) { setDurum("⚠ PDF oluşturulamadı: " + (e && e.message ? e.message : e)); }
+  }
+  const satir = (b, v) => <tr><td style={{ padding: "5px 8px", color: "#4A5A6A", width: "38%", borderBottom: "1px solid #E6ECF2", fontWeight: 600 }}>{b}</td><td style={{ padding: "5px 8px", borderBottom: "1px solid #E6ECF2" }}>{v}</td></tr>;
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(15,25,35,0.6)", zIndex: 200, overflowY: "auto", padding: "16px 10px" }}>
+      <div data-testid="donem-karnesi" style={{ maxWidth: 560, margin: "0 auto", background: "#EEF3F8", borderRadius: 16, padding: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+          <span style={{ fontSize: 14, fontWeight: 800, color: "#1F3B57" }}>🧾 Dönem karnesi</span>
+          <button onClick={onKapat} style={{ background: "none", border: "none", fontSize: 16, color: MUTED, cursor: "pointer" }}>✕</button>
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+          {[["1", "1. dönem"], ["2", "2. dönem"], ["yil", "Tüm yıl"]].map(([k, a]) => <button key={k} onClick={() => setDonem(k)} style={{ padding: "6px 11px", borderRadius: 20, border: `1.5px solid ${donem === k ? "#1F3B57" : "#C9D5E1"}`, background: donem === k ? "#1F3B57" : "#fff", color: donem === k ? "#fff" : TEXT, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>{a}</button>)}
+          <label style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, color: TEXT, marginLeft: "auto" }}><input type="checkbox" checked={adGizle} onChange={e => setAdGizle(e.target.checked)} /> Adı gizle</label>
+        </div>
+        <textarea value={not} onChange={e => setNot(e.target.value)} rows={2} placeholder="Danışman notu (isteğe bağlı, karneye yazılır)" style={{ width: "100%", boxSizing: "border-box", padding: 8, borderRadius: 10, border: "1px solid #C9D5E1", fontSize: 12.5, fontFamily: "inherit", marginBottom: 8 }} />
+        <div ref={kagit} style={{ background: "#fff", borderRadius: 10, padding: 16, color: "#1a1a1a", fontSize: 12.5, lineHeight: 1.45 }}>
+          <div style={{ borderBottom: "3px solid #1F3B57", paddingBottom: 8, marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
+            <div><div style={{ fontSize: 11, color: "#5A6B7B", letterSpacing: 1, fontWeight: 700 }}>REHBERLİK SERVİSİ · ÖĞRENCİ DÖNEM KARNESİ</div><div style={{ fontSize: 17, fontWeight: 800, color: "#1F3B57" }}>{gorunenAd}</div><div style={{ fontSize: 12, color: "#5A6B7B" }}>{sinif}{!adGizle && numara ? ` · No: ${numara}` : ""} · {ar.ad}</div></div>
+            <div style={{ fontSize: 11, color: "#5A6B7B", textAlign: "right" }}>Düzenlenme: {today()}</div>
+          </div>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}><tbody>
+            {satir("Görüşmeler", `${ogrG.length} öğrenci görüşmesi${veliG.length ? ` · ${veliG.length} veli görüşmesi` : ""}${g.length ? ` (${g[0].date} – ${g[g.length - 1].date})` : ""}`)}
+            {satir("Görüşme konuları", Object.keys(konular).length ? Object.entries(konular).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} (${n})`).join(", ") : "—")}
+            {satir("Görüşme sonu iyi oluş (0-10)", iyi.length ? `${iyi.join(" → ")}${iyi.length > 1 ? (iyi[iyi.length - 1] - iyi[0] >= 1 ? " · artış" : iyi[iyi.length - 1] - iyi[0] <= -1 ? " · düşüş" : " · belirgin değişim yok") : ""}` : "ölçüm yok")}
+            {satir("Deneme gidişatı", denL.length ? (dg.n >= 2 ? `${y.ad}: ${dg.metin}` : `Deneme ${denL[0].no}: ${pdrNetYaz(denL[0].toplam)} net`) : "deneme verisi yok")}
+            {dg.n >= 2 && satir("Ders ders (ilk → son)", dg.dersDegisim.map(d => `${d.label} ${pdrNetYaz(d.ilk)}→${pdrNetYaz(d.son)}`).join(" · "))}
+            {satir("Takipteki risk", acikRisk.length ? acikRisk.map(r => `${r.riskTuru || "Belirtilmemiş"}${r.oncelik ? ` (${r.oncelik})` : ""}`).join(", ") : "Açık risk kaydı yok")}
+            {not.trim() && satir("Danışman notu", not.trim())}
+          </tbody></table>
+          <div style={{ fontSize: 10.5, color: "#7A8794", marginTop: 10, lineHeight: 1.4 }}>Bu belge rehberlik servisi kayıtlarından otomatik hazırlanmıştır; görüşme içerikleri gizlilik gereği yer almaz. Yalnızca ilgili öğretmen/idare ile paylaşılmalıdır.</div>
+        </div>
+        <button data-testid="karne-pdf" onClick={pdf} disabled={durum === "⏳"} style={{ width: "100%", marginTop: 10, padding: 10, borderRadius: 10, border: "none", background: "#1F3B57", color: "#fff", fontWeight: 800, fontSize: 12.5, cursor: "pointer" }}>{durum === "⏳" ? "⏳ PDF hazırlanıyor…" : "📤 PDF olarak paylaş / indir"}</button>
+        {durum && durum !== "⏳" && <div style={{ fontSize: 12.5, marginTop: 6, color: durum.startsWith("✓") ? "#1A8C5B" : "#B45309", fontWeight: 600 }}>{durum}</div>}
+      </div>
+    </div>
+  );
+}
+// ===== REHBER PUSULA'YA ÖZEL BİTİŞ =====
 
 function DenemeKarsilastirmaPaneli({ denemeler, kayitliListesi, dersler }) {
   const D = denemeKarsilastirmaVerisi(denemeler, kayitliListesi, dersler);
@@ -27844,6 +28191,10 @@ export default function App() {
   const [aramaMetni, setAramaMetni] = useState("");
   const [fabAcik, setFabAcik] = useState(false);
   const [toastMesaj, setToastMesaj] = useState(null);
+  const [ogrYuklendi, setOgrYuklendi] = useState(false);
+  const [nelerYeniAcik, setNelerYeniAcik] = useState(false);
+  const [destekAcik, setDestekAcik] = useState(false);
+  const [ornekYukleniyor, setOrnekYukleniyor] = useState(false);
   const toastZamanlayiciRef = React.useRef(null);
   function pdrToastGoster(mesaj) {
     clearTimeout(toastZamanlayiciRef.current);
@@ -27906,12 +28257,16 @@ export default function App() {
     loadKutuphane().then(setKutuphane);
     loadRiskListesi().then(setRiskListesi);
     loadDenemeler().then(setDenemeler);
-    loadOgrenciler().then(setOgrenciler);
+    loadOgrenciler().then(v => { setOgrenciler(v); setOgrYuklendi(true); });
     loadYillar().then(setYillar);
     loadSinifListesi().then(v => { if (v) setSinifListesi(v); });
     loadSinavTuru().then(v => { if (v) setSinavTuruState(v); });
     loadKademe().then(v => { if (v) setKademeState(v); });
-    loadRehberGorunduMu().then(v => { if (!v) setRehberGoster(true); });
+    loadRehberGorunduMu().then(v => {
+      if (!v) setRehberGoster(true);
+      // Yeni sürümde bir kez "Neler yeni" — ilk kez giren kullanıcıya değil, programı önceden kullanmış olana
+      try { const g = localStorage.getItem("rpusula-gorulen-surum"); if (v && g !== PUSULA_SURUM) setNelerYeniAcik(true); localStorage.setItem("rpusula-gorulen-surum", PUSULA_SURUM); } catch (e) {}
+    });
     loadKvkkBildirimGorunduMu().then(v => { if (!v) setKvkkBildirimGoster(true); });
     loadAktifYil().then(setAktifYil);
     loadMudahalePlan().then(setMudahalePlan);
@@ -28708,6 +29063,30 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
   // tarafta: Yıl Sil ayrıca yılı "yillar" listesinden çıkarır (bkz.
   // YilSecimEkrani.handleYilSil), Yıl Sıfırla ise yılı listede tutup sadece
   // içindeki veriyi boşaltır (bkz. handleYilSifirla).
+  const ornekVar = (ogrenciler || []).some(o => o._ornek);
+  async function ornekYukle() {
+    setOrnekYukleniyor(true);
+    try {
+      const v = pusulaOrnekVeriUret(aktifYil, sinavTuru);
+      const og = [...(ogrenciler || []), ...v.ogrenciler]; setOgrenciler(og); await saveOgrenciler(og);
+      const rc = [...(records || []), ...v.records]; setRecords(rc); await saveRecords(rc);
+      const rk = [...(riskListesi || []), ...v.riskListesi]; setRiskListesi(rk); await saveRiskListesi(rk);
+      const dn = { ...(denemeler || {}), ...v.denemeler }; setDenemeler(dn); await saveDenemeler(dn);
+      const ht = [...(hatirlatmalar || []), ...v.hatirlatmalar]; setHatirlatmalar(ht); await saveHatirlatmalar(ht);
+      const sl = [...new Set([...(sinifListesi || []), ...v.ogrenciler.map(o => o.className)])]; setSinifListesi(sl); await saveSinifListesi(sl);
+    } finally { setOrnekYukleniyor(false); }
+  }
+  async function ornekSil() {
+    if (!window.confirm("Örnek veriler (12 örnek öğrenci ve onlara ait görüşme, deneme, risk ve hatırlatmalar) silinsin mi? Kendi eklediklerine dokunulmaz.")) return;
+    const ornekOgr = (ogrenciler || []).filter(o => o._ornek);
+    const og = (ogrenciler || []).filter(o => !o._ornek); setOgrenciler(og); await saveOgrenciler(og);
+    const rc = (records || []).filter(r => !r._ornek); setRecords(rc); await saveRecords(rc);
+    const rk = (riskListesi || []).filter(r => !r._ornek); setRiskListesi(rk); await saveRiskListesi(rk);
+    const dn = { ...(denemeler || {}) }; ornekOgr.forEach(o => { delete dn[pdrOgrAnahtar(o.studentName, o.className, o.numara)]; }); setDenemeler(dn); await saveDenemeler(dn);
+    const ht = (hatirlatmalar || []).filter(h => !h._ornek); setHatirlatmalar(ht); await saveHatirlatmalar(ht);
+    if (aktifOgrenci && ornekOgr.some(o => o.studentName === aktifOgrenci.name)) setAktifOgrenci(null);
+  }
+
   async function pdrYilVerisiTemizle(yil) {
     // O yıla ait öğrenciler (silinecekler) ve kalacaklar
     const silinecekler = ogrenciler.filter(o => o.yil === yil);
@@ -28829,6 +29208,8 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
               ["⚠ Risk Kaydı", () => { setTab("risk"); setFabAcik(false); }],
               ["🔔 Hatırlatıcı", () => { setTab("hatirlatici"); setFabAcik(false); }],
               ["🔍 Ara", () => { setAramaAcik(true); setFabAcik(false); }],
+              ["🆕 Yenilikler", () => { setNelerYeniAcik(true); setFabAcik(false); }],
+              ["💬 Destek / öneri", () => { setDestekAcik(true); setFabAcik(false); }],
             ].map(([etiket, aksiyon]) => (
               <button key={etiket} onClick={aksiyon} style={{
                 background: "#fff", color: TEXT, border: `1px solid ${BORDER}`, borderRadius: 22,
@@ -28845,6 +29226,8 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
         }}>{fabAcik ? "✕" : "⚡"}</button>
       </div>
 
+      {nelerYeniAcik && <PusulaNelerYeni onKapat={() => setNelerYeniAcik(false)} />}
+      {destekAcik && <PusulaDestekFormu ogrenciler={ogrenciler} onKapat={() => setDestekAcik(false)} />}
       {/* ── Global Arama (Ctrl+K) ────────────────────────────────────────── */}
       {aramaAcik && (() => {
         const q = aramaMetni.trim().toLocaleLowerCase("tr");
@@ -28961,6 +29344,9 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
       </div>
 
       <YedekHatirlatmaBandi ogrenciSayisi={(ogrenciler || []).length} tab={tab} setTab={setTab} />
+      {ornekVar && <PusulaOrnekVeriBandi onSil={ornekSil} />}
+      {ogrYuklendi && !(ogrenciler || []).length && tab === "ogrenciler" && <PusulaOrnekVeriKarti onYukle={ornekYukle} yukleniyor={ornekYukleniyor} />}
+      {tab === "ogrenciler" && (ogrenciler || []).length > 0 && <PusulaHaftaKarti records={records} riskListesi={riskListesi} hatirlatmalar={hatirlatmalar} denemeler={denemeler} ogrenciler={ogrenciler} sinavTuru={sinavTuru} aktifYil={aktifYil} setTab={setTab} />}
 
       {/* Bugünkü/gecikmiş hatırlatmalar — her ekranda görünür, kaçırılmasın diye */}
       {(() => {
@@ -30303,7 +30689,7 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
           sosyometri={sosyometri} setSosyometri={setSosyometri}
           onTumOzellikler={() => setOzellikRehberiGoster(true)}
         />}
-        {tab === "onaylar" && pdrIsAdmin && <KullaniciOnaylari />}
+        {tab === "onaylar" && pdrIsAdmin && <><KullaniciOnaylari /><div style={{ padding: "0 16px" }}><PusulaDestekMesajlari /></div></>}
       </div>
     </div>
   );
