@@ -24018,7 +24018,7 @@ function PusulaGelisimKarnesi({ denemeler, dersler, okulD }) {
   const ky = useMemo(() => okulD && g.n >= 2 ? pdrDegisimKaynagi(okulD, g.ilk.no, g.son.no, dersler) : null, [okulD, g, dersler]);
   if (g.n < 2) return null;
   const ok = ky ? ky.E : null, okT = ok && ok.toplam != null ? ok.toplam : null, ogrF = g.son.toplam - g.ilk.toplam, gor = okT != null ? ogrF - okT : null;
-  const y = PDR_DENEME_YON[g.yon], son = denemeler.slice(-6), mx = Math.max(...son.map(d => d.toplam), 1);
+  const y = PDR_DENEME_YON[g.yon], son = denemeler.slice(-6);
   const hucre = (deger, onceki, maks) => {
     if (onceki == null) return { bg: "#F8FAFC", fg: TEXT };
     const o = (deger - onceki) / Math.max(1, maks);   // derse göre oransal değişim
@@ -24035,13 +24035,17 @@ function PusulaGelisimKarnesi({ denemeler, dersler, okulD }) {
       {g.uyari && <div data-deneme-uyari style={{ background: "#FFF4E5", borderBottom: "1px solid #F5C99B", color: "#7A3E00", padding: "6px 12px", fontSize: 12.5, fontWeight: 600 }}>⚠ {g.uyari}</div>}
       <div style={{ padding: "10px 12px 4px" }}>
         <div style={{ fontSize: 11, color: MUTED, marginBottom: 4 }}>Toplam net · {g.metin}</div>
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 74 }}>
-          {son.map((d, i) => { const f = g.farklar[d.no], sonMu = i === son.length - 1;
-            return <div key={d.no} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-              <span style={{ fontSize: 11, fontWeight: 800, color: TEXT }}>{pdrNetYaz(d.toplam)}</span>
-              <div style={{ width: "70%", height: Math.max(4, 46 * d.toplam / mx), borderRadius: "4px 4px 0 0", background: sonMu ? "#1F3B57" : f == null ? "#A9BCCD" : f >= 1 ? "#3FA77A" : f <= -1 ? "#D9705F" : "#A9BCCD" }} />
-            </div>; })}
-        </div>
+        {/* Izgaralı sütun grafiği: yılın bütün deneme yuvaları (D1…D10); girilmeyenler kesikli boş yuva */}
+        {(() => { const N = Math.max(DENEME_SAYISI, ...denemeler.map(d => d.no)), W = 340, H = 140, pl = 28, pr = 6, pt = 14, pb = 20;
+          const ust = Math.max(10, Math.ceil((Math.max(...denemeler.map(d => d.toplam)) + 4) / 10) * 10), adim = ust <= 40 ? 10 : 20, yatay = []; for (let v = 0; v <= ust; v += adim) yatay.push(v);
+          const gen = (W - pl - pr) / N, Y = v => pt + (ust - Math.max(0, v)) / ust * (H - pt - pb), sonNo = denemeler[denemeler.length - 1].no, D = Object.fromEntries(denemeler.map(d => [d.no, d]));
+          return <svg data-testid="karne-sutun" viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} aria-label="Denemelere göre toplam net">
+            {yatay.map(v => <g key={"y" + v}><line x1={pl} x2={W - pr} y1={Y(v)} y2={Y(v)} stroke={v ? "#E3E9EF" : "#A9BCCD"} /><text x={pl - 4} y={Y(v) + 3} textAnchor="end" fontSize="9" fill={MUTED}>{v}</text></g>)}
+            {Array.from({ length: N }, (_, k) => k + 1).map(no => { const d = D[no], x = pl + (no - 1) * gen, bw = gen * 0.62, bx = x + (gen - bw) / 2;
+              if (!d) return <g key={no} data-karne-yuva={no}><rect x={bx} y={pt} width={bw} height={H - pb - pt} rx="3" fill="none" stroke="#D5DEE7" strokeDasharray="3 3" /><text x={x + gen / 2} y={H - 6} textAnchor="middle" fontSize="9" fill="#B6BEC8">D{no}</text></g>;
+              const f = g.farklar[no], renk = no === sonNo ? "#1F3B57" : f == null ? "#A9BCCD" : f >= 1 ? "#3FA77A" : f <= -1 ? "#D9705F" : "#A9BCCD", yy = Y(d.toplam);
+              return <g key={no} data-karne-yuva={no}><rect x={bx} y={yy} width={bw} height={Math.max(2, Y(0) - yy)} rx="3" fill={renk} /><text x={x + gen / 2} y={yy - 4} textAnchor="middle" fontSize="9" fontWeight="800" fill={TEXT}>{pdrNetYaz(d.toplam)}</text><text x={x + gen / 2} y={H - 6} textAnchor="middle" fontSize="9" fontWeight="800" fill={TEXT}>D{no}</text></g>; })}
+          </svg>; })()}
       </div>
       <div style={{ overflowX: "auto", padding: "4px 8px 10px" }}>
         <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 2, fontSize: 11 }}>
