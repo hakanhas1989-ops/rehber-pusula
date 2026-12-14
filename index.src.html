@@ -22613,6 +22613,8 @@ function OgrenciYonetim({
   const [yeniForm, setYeniForm] = useState({ studentName:"", className:"", numara:"" });
   const [formAcik, setFormAcik] = useState(false);
   const [aktifSekme, setAktifSekme] = useState("ozet"); // ozet | gorusme | deneme | profil
+  // Başka ekrandan (ör. Deneme Karşılaştırma listesi) öğrenci açıldıysa istenen alt sekmeye geç
+  useEffect(() => { if (window.__ogrSekmeBekleyen && seciliOgrenci) { setAktifSekme(window.__ogrSekmeBekleyen); window.__ogrSekmeBekleyen = null; } }, [seciliOgrenci, aktifOgrenci?.name, aktifOgrenci?.className]);
   const [sinifFiltre, setSinifFiltre] = useState("Tümü");
   // Hangi öğrenciye tıklayıp profiline girildiğini saklıyoruz — geri
   // dönüldüğünde doğrudan O ÖĞRENCİNİN satırını scrollIntoView ile
@@ -24713,7 +24715,7 @@ function DenemeKarsilastirmaPaneli({ denemeler, kayitliListesi, dersler }) {
   const sert = dusen.filter(x => deg(x) <= -5).length, okulF = okulVar ? ham.find(x => x.okulFark != null).okulFark : null, siniflar = [...new Set((D[no] || []).map(x => x.sinif))].sort((a, b) => a.localeCompare(b, "tr"));
   const satir = (x, renk) => (
     <div key={x.id} data-dk-degisim={x.ad} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "5px 8px", background: BG, borderRadius: 8, fontSize: 12.5 }}>
-      <span style={{ color: TEXT, fontWeight: 600, minWidth: 0 }}>{x.ad} <span style={{ color: MUTED, fontWeight: 400 }}>{x.sinif}</span></span>
+      <span data-dk-ogr-ac={x.ad} title="Öğrencinin deneme sayfasını aç" onClick={() => window.dispatchEvent(new CustomEvent("pdr-ogrenci-ac", { detail: { ad: x.ad, sinif: x.sinif || "", numara: x.numara || "", sekme: "deneme" } }))} style={{ color: "#1F3B57", fontWeight: 700, minWidth: 0, cursor: "pointer" }}>{x.ad} ↗ <span style={{ color: MUTED, fontWeight: 400 }}>{x.sinif}</span></span>
       <span style={{ whiteSpace: "nowrap", color: MUTED }}>{f1(x.oncekiNet)} → <b style={{ color: TEXT }}>{f1(x.net)}</b> <b style={{ color: renk }}>{isaret(deg(x))}</b>{okulMod ? <span data-ps-ham style={{ fontSize: 10.5 }}> (ham {isaret(x.fark)})</span> : null} · sıra {x.oncekiSira}→{x.sira}</span>
     </div>);
   const liste = (baslik, l, renk, bos) => (
@@ -28689,6 +28691,11 @@ export default function App() {
       else localStorage.removeItem("rpusula_son_aktif_ogrenci");
     } catch (e) {}
   }, [aktifOgrenci]);
+  // Başka ekranlardan öğrenci kartını istenen alt sekmeyle açar (ör. Deneme Karşılaştırma → öğrencinin Deneme sayfası)
+  useEffect(() => {
+    const h = (e) => { const d = e.detail || {}; if (!d.ad) return; window.__ogrSekmeBekleyen = d.sekme || "ozet"; setAktifOgrenci({ name: d.ad, className: d.sinif || "", numara: d.numara || "" }); setTab("ogrenciler"); try { window.scrollTo(0, 0); } catch (er) {} };
+    window.addEventListener("pdr-ogrenci-ac", h); return () => window.removeEventListener("pdr-ogrenci-ac", h);
+  }, []);
   useEffect(() => {
     if (aktifOgrenci?.name) {
       const bulunan = kayitliListesi.find(o => pdrAyniOgrenci(o.name, o.className, aktifOgrenci.name, aktifOgrenci.className));
