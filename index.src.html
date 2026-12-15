@@ -5681,7 +5681,15 @@ async function getP2Analiz({ studentName, className, numara, sinavlar, d2, gecmi
 
 
 
-async function getAISummary(rawText) {
+// Görüşme türü (Öğrenci / Veli / Öğretmen) özetlenecek metnin başına eklenir: kimin konuştuğu ve bilginin kaynağı karışmasın
+function pdrOzetTurBaslik(tur) {
+  const t = String(tur || "Öğrenci");
+  if (/veli|anne|baba/i.test(t)) return "=== GÖRÜŞME TÜRÜ: VELİ GÖRÜŞMESİ ===\nDanışman bu görüşmeyi öğrencinin velisiyle yaptı; öğrenci görüşmede yok. Notta öznesi yazılmayan bilgi ve görüşler aksi yazılmadıkça VELİDEN gelir; özette \"Veliye/anneye göre...\" diye kaynağıyla yaz, velinin aktardığını öğrencinin kendi sözü gibi yazma.\n\n";
+  if (/öğretmen|ogretmen/i.test(t)) return "=== GÖRÜŞME TÜRÜ: ÖĞRETMEN GÖRÜŞMESİ ===\nDanışman bu görüşmeyi öğrencinin öğretmeniyle yaptı; öğrenci görüşmede yok. Notta öznesi yazılmayan bilgi ve gözlemler aksi yazılmadıkça ÖĞRETMENDEN gelir; özette \"Öğretmene göre...\" diye kaynağıyla yaz.\n\n";
+  return "=== GÖRÜŞME TÜRÜ: ÖĞRENCİ GÖRÜŞMESİ ===\nDanışman bu görüşmeyi öğrenciyle yaptı; notta başka biri (veli, öğretmen) anılıyorsa onun sözünü öğrencininkinden ayır.\n\n";
+}
+async function getAISummary(rawText, gorusmeTuru) {
+  rawText = pdrOzetTurBaslik(gorusmeTuru) + rawText;
   const apiKey = pdrGetApiKey();
   if (!apiKey) throw new Error("API_KEY_MISSING");
   const istek = () => fetch(PDR_AI_WORKER_URL, {
@@ -22669,7 +22677,7 @@ function OgrenciYonetim({
     if (!duzenleForm?.raw?.trim()) return;
     setDuzenleAiLoading(true);
     const tamCevap = await getAISummary(pdrOzetMetniKur(duzenleForm.raw,
-      pdrGorusmeGecmisiMetni(records, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara, duzenlemeId)));
+      pdrGorusmeGecmisiMetni(records, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara, duzenlemeId)), duzenleForm.meetingType);
     const parcalar = tamCevap.split(/---HATIRLATMA---/i);
     const summary = parcalar[0].trim();
     const hatirlatmaBlok = (parcalar[1] || "").split(/---GECMIS_YIL_ORT---/i)[0].split(/---BIREYI_TANIMA---/i)[0].trim();
@@ -28950,7 +28958,7 @@ export default function App() {
     let tamCevap = "";
     try {
       tamCevap = await getAISummary(pdrOzetMetniKur(hamNot,
-        pdrGorusmeGecmisiMetni(records, form.studentName, form.className, form.numara, null)));
+        pdrGorusmeGecmisiMetni(records, form.studentName, form.className, form.numara, null)), form.meetingType);
     } catch (e) {
       setAiLoading(false);
       const m = String((e && e.message) || e);
