@@ -28535,6 +28535,35 @@ function OzellikRehberiModal({ onKapat, tabs }) {
 // ── MAIN ──────────────────────────────────────────────────────────────────────
 // İstatistik: eğitim-öğretim yılı boyunca (Eylül → Haziran) ay ay öğrenci / veli / toplam görüşme sayısı.
 // Bütün aylar baştan eksende görünür; çizgi, geçen aylar için veri girildikçe oluşur.
+// Rehber Pusula: takip gereken öğrenciler — kapalıyken özet şeridi (sayı, en uzun bekleme, açık risk); açılınca şube şube gruplu liste
+function PusulaTakipListesi({ liste, esik }) {
+  const [acik, setAcik] = useState(false);
+  const riskli = liste.filter(o => o.riskAcik).length, enUzun = Math.max(...liste.map(o => o.gunFarki || 0));
+  const gruplar = {}; liste.forEach(o => { (gruplar[o.className || "—"] ||= []).push(o); });
+  const subeler = Object.keys(gruplar).sort((a, b) => gruplar[b].length - gruplar[a].length || a.localeCompare(b, "tr"));
+  return (
+    <div data-testid="ps-takip" style={{ border: "1px solid #F0D68A", borderRadius: 12, marginBottom: 16, overflow: "hidden", background: "#fff" }}>
+      <button data-testid="ps-takip-ac" onClick={() => setAcik(!acik)} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, background: "#FFF8E7", border: "none", padding: "12px 14px", cursor: "pointer", textAlign: "left" }}>
+        <span style={{ fontSize: 22, fontWeight: 900, color: "#B45309", minWidth: 34, textAlign: "center" }}>{liste.length}</span>
+        <span style={{ flex: 1 }}>
+          <span style={{ display: "block", fontSize: 12.5, fontWeight: 800, color: "#B45309" }}>🔔 Takip gereken öğrenci ({esik}+ gündür görüşülmedi)</span>
+          <span style={{ display: "block", fontSize: 11, color: MUTED, marginTop: 2 }}>En uzun bekleyen {enUzun} gün · {subeler.length} şube{riskli ? <b style={{ color: "#C0392B" }}> · {riskli} açık risk</b> : null}</span>
+        </span>
+        <span style={{ fontSize: 14, color: "#B45309", fontWeight: 800 }}>{acik ? "▲" : "▼"}</span>
+      </button>
+      {acik && <div style={{ padding: "6px 12px 12px" }}>
+        {subeler.map(sb => <div key={sb} data-ps-takip-sube={sb} style={{ marginTop: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, color: "#1F3B57", borderBottom: "1px solid #E5E9EE", paddingBottom: 3, marginBottom: 4 }}>{sb} · {gruplar[sb].length} öğrenci</div>
+          {gruplar[sb].map(o => <div key={pdrOgrAnahtar(o.studentName, o.className, o.numara)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 2px", fontSize: 12.5 }}>
+            <span style={{ color: TEXT, fontWeight: 600 }}>{o.studentName}{o.riskAcik && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, color: "#C0392B" }}>⚠ açık risk</span>}</span>
+            <span style={{ color: "#B45309", fontWeight: 800, whiteSpace: "nowrap" }}>{o.gunFarki} g</span>
+          </div>)}
+        </div>)}
+      </div>}
+    </div>
+  );
+}
+
 function AylikGorusmeGrafigi({ records, yil }) {
   const AY_ADI = ["Eylül", "Ekim", "Kasım", "Aralık", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran"];
   const AY_KISA = ["Eyl", "Eki", "Kas", "Ara", "Oca", "Şub", "Mar", "Nis", "May", "Haz"];
@@ -31117,23 +31146,7 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
               ))}
             </div>
             <AylikGorusmeGrafigi records={kademeRecords} yil={aktifYil} />
-            {takipListesi.length > 0 && (
-              <div style={{ background: "#FFF8E7", border: "1px solid #F0D68A", borderRadius: 12, padding: 16, marginBottom: 16 }}>
-                <div style={{ fontSize: 12.5, fontWeight: 600, color: "#B45309", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 12 }}>🔔 Takip Gereken Öğrenciler ({TAKIP_ESIK_GUN}+ gündür görüşülmedi)</div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  {takipListesi.map(o => (
-                    <div key={pdrOgrAnahtar(o.studentName, o.className, o.numara)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 10px", background: "#fff", borderRadius: 8 }}>
-                      <div>
-                        <span style={{ fontSize: 12.5, fontWeight: 600, color: TEXT }}>{o.studentName}</span>
-                        <span style={{ fontSize: 11, color: MUTED, marginLeft: 6 }}>{o.className}</span>
-                        {o.riskAcik && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 600, color: "#C0392B", background: "#FDECEA", borderRadius: 8, padding: "1px 6px" }}>⚠ Açık Risk</span>}
-                      </div>
-                      <span style={{ fontSize: 12.5, fontWeight: 800, color: "#B45309" }}>{o.gunFarki} gün</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            {takipListesi.length > 0 && <PusulaTakipListesi liste={takipListesi} esik={TAKIP_ESIK_GUN} />}
             {/* Yıl Sonu Kapsam Takibi — sınıf seçilince o sınıftaki TÜM öğrenciler
                 listelenir, her biri görüşülüp görüşülmediğine göre etiketlenir. */}
             <div style={{ background: CARD, border: `1px solid ${BORDER}`,boxShadow:"0 4px 12px rgba(20,40,32,0.14), 0 1px 3px rgba(20,40,32,0.10)", borderRadius: 12, padding: 16, marginBottom: 16 }}>
