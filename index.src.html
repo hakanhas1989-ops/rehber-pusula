@@ -28554,8 +28554,10 @@ function PusulaTakipListesi({ liste, esik }) {
       {acik && <div style={{ padding: "6px 12px 12px" }}>
         {subeler.map(sb => <div key={sb} data-ps-takip-sube={sb} style={{ marginTop: 8 }}>
           <div style={{ fontSize: 11, fontWeight: 800, color: "#1F3B57", borderBottom: "1px solid #E5E9EE", paddingBottom: 3, marginBottom: 4 }}>{sb} · {gruplar[sb].length} öğrenci</div>
-          {gruplar[sb].map(o => <div key={pdrOgrAnahtar(o.studentName, o.className, o.numara)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 2px", fontSize: 12.5 }}>
-            <span style={{ color: TEXT, fontWeight: 600 }}>{o.studentName}{o.riskAcik && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, color: "#C0392B" }}>⚠ açık risk</span>}</span>
+          {gruplar[sb].map(o => <div key={pdrOgrAnahtar(o.studentName, o.className, o.numara)} data-ps-takip-ogr={o.studentName} title="Öğrencinin görüşme sayfasını aç"
+            onClick={() => window.dispatchEvent(new CustomEvent("pdr-ogrenci-ac", { detail: { ad: o.studentName, sinif: o.className || "", numara: o.numara || "", sekme: "gorusme" } }))}
+            style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "4px 2px", fontSize: 12.5, cursor: "pointer" }}>
+            <span style={{ color: "#1F3B57", fontWeight: 700 }}>{o.studentName} ↗{o.riskAcik && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, color: "#C0392B" }}>⚠ açık risk</span>}</span>
             <span style={{ color: "#B45309", fontWeight: 800, whiteSpace: "nowrap" }}>{o.gunFarki} g</span>
           </div>)}
         </div>)}
