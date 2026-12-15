@@ -24071,7 +24071,10 @@ function PusulaGelisimKarnesi({ denemeler, dersler, okulD }) {
               {son.map((d, i) => { const v = parseFloat(d.nets?.[ds.key]) || 0, onc = i ? (parseFloat(son[i - 1].nets?.[ds.key]) || 0) : null, c = hucre(v, onc, ds.maks);
                 return <td key={d.no} style={{ background: c.bg, color: c.fg, textAlign: "center", borderRadius: 4, padding: "3px 0", fontWeight: 600 }}>{pdrNetYaz(v)}</td>; })}
               <td style={{ textAlign: "center", fontWeight: 800, color: dd.fark >= 1 ? "#1A8C5B" : dd.fark <= -1 ? "#C0392B" : MUTED, whiteSpace: "nowrap" }}>{dd.fark >= 1 ? "▲" : dd.fark <= -1 ? "▼" : "•"} {pdrNetYaz(Math.abs(dd.fark))}</td>
-              {ok ? (() => { const e = ok.ders[ds.key], v = e ? dd.fark - e.fark : null; return <td data-karne-goreli={ds.key} style={{ textAlign: "center", fontWeight: 700, color: v == null ? MUTED : v >= 1 ? "#1A8C5B" : v <= -1 ? "#C0392B" : MUTED, whiteSpace: "nowrap" }}>{v == null ? "—" : pdrNetYaz(v, true)}</td>; })() : null}
+              {ok ? (() => { const e = ok.ders[ds.key], v = e ? dd.fark - e.fark : null;
+                // Tavan etkisi: son denemede tam net yapılan derste öğrenci daha fazla artamaz; eksi Δo yanıltır
+                if (ds.maks && dd.son >= ds.maks - 0.01) return <td data-karne-goreli={ds.key} title="Tam net" style={{ textAlign: "center", fontWeight: 800, color: "#1A8C5B", whiteSpace: "nowrap" }}>tam</td>;
+                return <td data-karne-goreli={ds.key} style={{ textAlign: "center", fontWeight: 700, color: v == null ? MUTED : v >= 1 ? "#1A8C5B" : v <= -1 ? "#C0392B" : MUTED, whiteSpace: "nowrap" }}>{v == null ? "—" : pdrNetYaz(v, true)}</td>; })() : null}
             </tr>; })}</tbody>
         </table>
         <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>Yeşil hücre bir önceki denemeye göre artış, kırmızı düşüş. Δ: Deneme {g.ilk.no} → Deneme {g.son.no} farkı.{ok ? " Δo: okula göre fark (okulun aynı iki denemedeki değişimi çıkarılmış)." : ""}</div>
