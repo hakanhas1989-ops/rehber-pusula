@@ -8484,103 +8484,6 @@ function pdrTaslakOku() { try { const t = JSON.parse(localStorage.getItem(PDR_TA
 function pdrTaslakYaz(form) { try { if (pdrNotBirlesik(form)) localStorage.setItem(PDR_TASLAK_ANAHTAR, JSON.stringify({ ts: Date.now(), form })); else localStorage.removeItem(PDR_TASLAK_ANAHTAR); } catch (e) {} }
 function pdrTaslakTemizle() { try { localStorage.removeItem(PDR_TASLAK_ANAHTAR); } catch (e) {} }
 
-// 🧭 Notu kutulara dağıt (15.12.2026): serbest not, bölümlü notun kutularına yerleştirilir.
-// Rehber Pusula worker'ının "not_doldur" eylemiyle, müşterinin kendi Claude anahtarıyla; talimat sunucuda durur.
-// Giden metin gizlilik kalkanından geçer (adlar kodlanır, yanıtta cihazda geri çevrilir). Konu seçilmemişse
-// aynı istekte konu da seçilir (tek istek). Dolu kutular silinmez; tek dokunuşla geri alınabilir; kayıt danışmanda.
-function pusulaKutuTanim(s) { return { id: s.id, baslik: s.baslik, tip: s.tip, secenek: s.secenek || [], ...(s.baglam ? { baglam: true } : {}) }; }
-async function pusulaNotuKutulara(form) {
-  const apiKey = pdrGetApiKey();
-  if (!apiKey) throw new Error("Önce Ayarlar'dan Claude API anahtarınızı girin.");
-  const tur = form.meetingType || "Öğrenci";
-  const konuSor = !form.topic && tur !== "Öğretmen";
-  const konuBolumleri = konuSor
-    ? Object.fromEntries(Object.keys(PDR_KONU_BOLUM).map(k => [k, pdrKonuBolum(k, tur).map(pusulaKutuTanim)]))
-    : (form.topic && pdrKonuBolum(form.topic, tur).length ? { [form.topic]: pdrKonuBolum(form.topic, tur).map(pusulaKutuTanim) } : {});
-  const data = { metin: String(form.raw || "").slice(0, 8000), tur, konu: form.topic || "", tarih: form.tarih || "", bolumler: pdrBolumSeti(tur).map(pusulaKutuTanim), konuBolumleri,
-    ...(konuSor ? { konuListesi: KONU_LISTESI.filter(k => !["Genel Sohbet", "Diğer"].includes(k)).map(k => ({ ad: k, alt: (KONU_ALT_SECENEKLERI[k] || []).filter(a => a !== "Diğer") })) } : {}) };
-  const res = await fetch(PDR_AI_WORKER_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "not_doldur", apiKey, data }) });
-  let d = {}; try { d = await res.json(); } catch (e) {}
-  if (typeof d.error === "string" && /UNKNOWN_ACTION/.test(d.error)) throw new Error("Sunucu (worker) kodu güncel değil: Cloudflare'deki rehber-pusula-ai kodunu güncelleyin.");
-  if (!res.ok || d.error) throw new Error(typeof d.error === "string" ? d.error : (d.error && d.error.message) || ("HTTP " + res.status));
-  const t = String((d.content || []).map(b => b.text || "").join("")).replace(/```json|```/g, "").trim();
-  const bas = t.indexOf("{"), son = t.lastIndexOf("}");
-  try { return JSON.parse(bas >= 0 ? t.slice(bas, son + 1) : t); } catch (e) { throw new Error("Yanıt okunamadı, tekrar deneyin."); }
-}
-// AI sonucunu kutulara EKLER (silmez); hangi kutuların dolduğunu ve seçilen konuyu döndürür.
-function pusulaKutularaYaz(form, ai) {
-  const tur = form.meetingType || "Öğrenci", metin = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
-  let topic = form.topic, altKonu = form.altKonu || "", konuSecildi = "";
-  const k = ai && ai.konu && typeof ai.konu === "object" ? ai.konu : null;
-  if (!topic && tur !== "Öğretmen" && k && k.topic) {
-    const bul = KONU_LISTESI.find(x => pdrSadeKucuk(x) === pdrSadeKucuk(k.topic));
-    if (bul) { topic = bul; altKonu = (KONU_ALT_SECENEKLERI[bul] || []).find(a => pdrSadeKucuk(a) === pdrSadeKucuk(k.altKonu || "")) || ""; konuSecildi = bul + (altKonu ? " / " + altKonu : ""); }
-  }
-  const set = [...pdrBolumSeti(tur), ...pdrKonuBolum(topic, tur)];
-  const g = (ai && ai.bolum) || {}, nb = { ...(form.bolum || {}) }, dolan = [];
-  const ekle = (eski, yeni) => { const e = metin(eski), y = metin(yeni); return !y ? eski : !e ? y : e.includes(y) ? eski : e + " " + y; };
-  for (const s of set) {
-    let doldu = false;
-    if (s.tip === "cip" || s.tip === "cip+metin") {
-      const l = (Array.isArray(g[s.id]) ? g[s.id] : []).map(metin).filter(x => (s.secenek || []).includes(x));
-      if (l.some(x => !(nb[s.id] || []).includes(x))) { nb[s.id] = [...new Set([...(nb[s.id] || []), ...l])]; doldu = true; }
-      if (s.tip === "cip+metin" && metin(g[s.id + "_not"]) && !metin(nb[s.id + "_not"]).includes(metin(g[s.id + "_not"]))) { nb[s.id + "_not"] = ekle(nb[s.id + "_not"], g[s.id + "_not"]); doldu = true; }
-    } else if (s.tip === "olay") {
-      const o = g.olay && typeof g.olay === "object" ? g.olay : {}, v = { ...(nb.olay || {}) };
-      ["ne", "zaman", "yer", "kim"].forEach(x => { if (metin(o[x]) && !metin(v[x]).includes(metin(o[x]))) { v[x] = ekle(v[x], o[x]); doldu = true; } }); nb.olay = v;
-    } else if (s.tip === "plan") {
-      const p = g.plan && typeof g.plan === "object" ? g.plan : {}, v = { ...(nb.plan || {}) };
-      if (metin(p.odev) && !metin(v.odev).includes(metin(p.odev))) { v.odev = ekle(v.odev, p.odev); doldu = true; }
-      const yon = (Array.isArray(p.yon) ? p.yon : []).map(metin).filter(x => (s.secenek || []).includes(x) && !(v.yon || []).includes(x));
-      if (yon.length) { v.yon = [...(v.yon || []), ...yon]; doldu = true; }
-      if (metin(p.sonraki) && !metin(v.sonraki)) { v.sonraki = metin(p.sonraki); doldu = true; }
-      nb.plan = v;
-    } else if (metin(g[s.id]) && !metin(nb[s.id]).includes(metin(g[s.id]))) {
-      nb[s.id] = ekle(nb[s.id], g[s.id]); doldu = true;
-      if (s.baglam && metin(g[s.id + "_baglam"]) && !metin(nb[s.id + "_baglam"])) nb[s.id + "_baglam"] = metin(g[s.id + "_baglam"]);
-    }
-    if (doldu) dolan.push(s.baslik);
-  }
-  return { form: { ...form, topic, altKonu, bolum: nb }, dolan, konuSecildi };
-}
-function PusulaNotDagit({ form, setForm }) {
-  const [yukleniyor, setYukleniyor] = useState(false), [hata, setHata] = useState(""), [sonuc, setSonuc] = useState(null), [onceki, setOnceki] = useState(null);
-  const notVar = String(form.raw || "").trim().length >= 15;
-  const dagit = async () => {
-    setHata(""); setSonuc(null); setYukleniyor(true);
-    try {
-      const ai = await pusulaNotuKutulara(form);
-      const r = pusulaKutularaYaz(form, ai);
-      setOnceki({ bolum: form.bolum || {}, topic: form.topic || "", altKonu: form.altKonu || "" });
-      setForm(f => pusulaKutularaYaz(f, ai).form);
-      setSonuc({ dolan: r.dolan, konu: r.konuSecildi, belirsiz: (Array.isArray(ai.belirsiz) ? ai.belirsiz : []).map(String).filter(Boolean).slice(0, 5) });
-    } catch (e) { setHata(e.message || String(e)); }
-    setYukleniyor(false);
-  };
-  const geriAl = () => { if (!onceki) return; setForm(f => ({ ...f, bolum: onceki.bolum, topic: onceki.topic, altKonu: onceki.altKonu })); setOnceki(null); setSonuc(null); };
-  return (
-    <div data-testid="pusula-not-dagit" style={{ marginBottom: 10 }}>
-      <button data-testid="not-dagit" onClick={dagit} disabled={!notVar || yukleniyor} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 12, border: `1.5px solid ${notVar ? ACCENT : BORDER}`, background: notVar ? "#F1FAF6" : "#fff", color: notVar ? ACCENT : MUTED, cursor: notVar && !yukleniyor ? "pointer" : "default", textAlign: "left", fontFamily: "inherit" }}>
-        <span style={{ fontSize: 20 }}>🧭</span>
-        <span style={{ flex: 1 }}>
-          <span style={{ display: "block", fontSize: 13, fontWeight: 800 }}>{yukleniyor ? "Not okunuyor…" : "Notu kutulara dağıt"}</span>
-          <span style={{ display: "block", fontSize: 11, fontWeight: 600, color: MUTED }}>{notVar ? `Serbest not okunur, bölümlü notun kutuları dolar${!form.topic && form.meetingType !== "Öğretmen" ? "; konu da seçilir" : ""}. Adlar kodlanarak gider.` : "Önce serbest nota birkaç cümle yazın."}</span>
-        </span>
-      </button>
-      {hata && <div data-testid="not-dagit-hata" style={{ fontSize: 12, color: "#C0392B", marginTop: 5 }}>{hata === "API_KEY_MISSING" ? "Önce Ayarlar'dan Claude API anahtarınızı girin." : hata}</div>}
-      {sonuc && <div data-testid="not-dagit-sonuc" style={{ marginTop: 6, background: "#fff", border: `1px solid ${BORDER}`, borderLeft: `4px solid ${ACCENT}`, borderRadius: 10, padding: "8px 10px" }}>
-        {sonuc.konu && <div style={{ fontSize: 12, marginBottom: 5 }}><span style={{ fontWeight: 800, color: "#B45309" }}>Konu:</span> {sonuc.konu}</div>}
-        {sonuc.dolan.length ? <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{sonuc.dolan.map(x => <span key={x} style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: ACCENT, color: "#fff" }}>✓ {x}</span>)}</div>
-          : <div style={{ fontSize: 12, color: MUTED }}>Kutulara eklenecek yeni bilgi bulunamadı.</div>}
-        {sonuc.belirsiz.length > 0 && <div style={{ fontSize: 11.5, color: "#B45309", marginTop: 5 }}>Kontrol edin: {sonuc.belirsiz.join(" · ")}</div>}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
-          <span style={{ fontSize: 11, color: MUTED }}>Kaydetmeden önce kutuları gözden geçirin.</span>
-          {onceki && <button data-testid="not-dagit-geri" onClick={geriAl} style={{ fontSize: 11.5, fontWeight: 700, background: "none", border: `1px solid ${BORDER}`, borderRadius: 8, padding: "3px 9px", color: MUTED, cursor: "pointer" }}>↶ Geri al</button>}
-        </div>
-      </div>}
-    </div>
-  );
-}
 function BolumluNot({ form, setForm, records }) {
   const set = pdrBolumSeti(form.meetingType);
   const b = form.bolum || {};
@@ -30409,7 +30312,6 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
                   {aiLoading?"⏳ Özetleniyor...":"✦ AI Özetle"}
                 </button>
               </div>
-              <PusulaNotDagit form={form} setForm={setForm} />
               {/* Özet */}
               {form.summary ? (
                 <div style={{ marginBottom:10 }}>
