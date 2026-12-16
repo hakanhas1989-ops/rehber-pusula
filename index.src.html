@@ -27651,6 +27651,120 @@ function SinifDenemeGrafigi({ ogrenciler, denemeler, sinavTuru, vurgulananAd }) 
 // "RISK_TURLERI is not defined" hatası veriyordu.
 const RISK_TURLERI = ["Davranış","Akademik","Aile","Akran / Zorbalık","Duygusal","Devamsızlık","Öz Zarar","Sağlık","Madde Kullanımı","Teknoloji / Ekran Bağımlılığı","Ekonomik Güçlük","Yas / Kayıp","Travma","Özel Öğrenme Güçlüğü","Göç / Uyum Süreci","Adli Süreç / Danışmanlık Tedbiri","Toplumsal Cinsiyet Temelli Şiddet","İhmal / İstismar","Diğer"];
 
+// 🧑‍🏫 Öğretmen Bilgi Notu (16.12.2026): sınıf rehber öğretmenine verilecek deneme raporu — Pusula tasarımı
+// (öğretmene not önce, sonra okul geneli, ders durumu, şube sıralaması ve öğrenci tabloları). Hesaplar Şube Raporu'yla aynı.
+function PusulaOgretmenNotu({ sinif, kayitli, denemeler, sinavTuru }) {
+  const dersler = aktifDersler(sinavTuru);
+  const D = useMemo(() => denemeKarsilastirmaVerisi(denemeler, (kayitli || []).map(o => ({ ...o, name: o.name || o.studentName })), dersler), [denemeler, kayitli, dersler]);
+  const nolar = Object.keys(D).map(Number).filter(n => (D[n] || []).some(x => x.sinif === sinif)).sort((a, b) => a - b);
+  const [secNo, setSecNo] = useState(null);
+  if (!nolar.length) return null;
+  const no = nolar.includes(secNo) ? secNo : nolar[nolar.length - 1];
+  const dosya = "Ogretmen_Bilgi_Notu_" + String(sinif || "Sinif").replace(/\s+/g, "_") + "_D" + no;
+  return (
+    <div data-testid="pusula-ogretmen-notu" style={{ display: "flex", gap: 10, alignItems: "stretch", background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 14, overflow: "hidden", marginBottom: 14, boxShadow: "0 4px 12px rgba(20,40,32,0.10)" }}>
+      <div style={{ width: 6, background: "#1F3A5F" }} />
+      <div style={{ flex: 1, padding: "10px 10px 10px 0" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#1F3A5F" }}>Öğretmen Bilgi Notu</div>
+            <div style={{ fontSize: 11, color: MUTED, lineHeight: 1.4 }}>{sinif} sınıf rehber öğretmeni için: öneriler, okul geneli, ders durumu, şubeler ve öğrenci netleri.</div>
+          </div>
+          <button data-testid="pusula-ogretmen-notu-pdf" onClick={() => raporIndir("pusula-ogretmen-notu-alani", dosya)} style={{ padding: "8px 12px", borderRadius: 10, border: "none", background: "#1F3A5F", color: "#fff", fontWeight: 800, fontSize: 12, cursor: "pointer", whiteSpace: "nowrap" }}>PDF al</button>
+        </div>
+        {nolar.length > 1 && <div style={{ display: "flex", gap: 4, marginTop: 8, flexWrap: "wrap" }}>
+          {nolar.map(n => <button key={n} data-pusula-ogrt-no={n} onClick={() => setSecNo(n)} style={{ padding: "3px 10px", borderRadius: 20, border: "none", background: n === no ? "#1F3A5F" : "#EEF2F8", color: n === no ? "#fff" : "#1F3A5F", fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}>D{n}</button>)}
+        </div>}
+      </div>
+      <div id="pusula-ogretmen-notu-alani" style={{ display: "none" }}><PusulaOgretmenNotuIcerik D={D} no={no} sinif={sinif} dersler={dersler} /></div>
+    </div>
+  );
+}
+function PusulaOgretmenNotuIcerik({ D, no, sinif, dersler }) {
+  const LAC = "#1F3A5F", ACIK = "#EEF2F8", CIZ = "#D3DBE6";
+  const f1 = x => x == null || isNaN(x) ? "—" : (Math.round(x * 10) / 10).toFixed(1).replace(".", ","), isr = x => x == null || isNaN(x) ? "—" : Math.abs(x) < 0.05 ? "0,0" : (x > 0 ? "+" : "−") + f1(Math.abs(x));
+  const R = pdrSubeOnerileri(D, no, dersler), P = R.P, S = pdrSubeIstatistik(D[no], dersler), Sp = P ? pdrSubeIstatistik(D[P], dersler) : null;
+  const sb = S.subeler[sinif] || { n: 0, ders: {}, dyb: {} }, sbp = Sp && Sp.subeler[sinif];
+  const sir = Object.keys(S.subeler).sort((a, b) => S.subeler[b].ort - S.subeler[a].ort), sira = sir.indexOf(sinif) + 1;
+  const sinifE = P ? (() => { const A = {}; (D[P] || []).filter(x => x.sinif === sinif).forEach(x => { A[x.id] = x; }); const c = (D[no] || []).filter(x => x.sinif === sinif && A[x.id]); return c.length ? pdrOrt(c.map(x => x.net - A[x.id].net)) : null; })() : null;
+  const okulE = R.E ? R.E.toplam : null;
+  const th = { padding: "4px 5px", fontSize: 10, color: LAC, background: ACIK, textAlign: "center", borderBottom: `1.5px solid ${LAC}`, fontWeight: 800 };
+  const td = { padding: "3px 5px", fontSize: 10.5, textAlign: "center", borderBottom: `1px solid ${CIZ}` };
+  const bas = (n, t) => <div style={{ display: "flex", alignItems: "center", gap: 6, margin: "14px 0 6px" }}><span style={{ display: "inline-block", minWidth: 18, height: 18, lineHeight: "18px", borderRadius: 9, background: LAC, color: "#fff", fontSize: 10.5, fontWeight: 800, textAlign: "center" }}>{n}</span><span style={{ fontSize: 12.5, fontWeight: 800, color: LAC }}>{t}</span></div>;
+  const renk = x => x == null ? "#1a1a1a" : x >= 0.5 ? "#1A7F4E" : x <= -0.5 ? "#B42318" : "#1a1a1a";
+  const ogr = (D[no] || []).filter(x => x.sinif === sinif).sort((a, b) => b.net - a.net);
+  const onceki = {}; if (P) (D[P] || []).forEach(x => { onceki[x.id] = x.net; });
+  const tumNo = Object.keys(D).map(Number).filter(n => (D[n] || []).some(x => x.sinif === sinif)).sort((a, b) => a - b);
+  const satirlar = {}; tumNo.forEach(n => (D[n] || []).filter(x => x.sinif === sinif).forEach(x => { (satirlar[x.id] ||= { ad: x.ad, n: {} }).n[n] = x.net; }));
+  const tumSatir = Object.values(satirlar).sort((a, b) => a.ad.localeCompare(b.ad, "tr"));
+  const kisa = d => PDR_DERS_TAM_AD[d.key] || d.label;
+  const sade = t => String(t).replace(/^[⚖️⚠️💡️\s]+/u, "");
+  const dy = (R.dersYorum || []).filter(d => d.tur !== "karisik" || Math.abs(d.fark) >= 0.4);
+  const okulVar = (R.okul || []).length > 0 || dy.length > 0;
+  let sn = 0; const sira_ = () => ++sn;
+  const deger = (t, v, alt) => <div style={{ flex: 1, padding: "6px 8px", borderRight: `1px solid ${CIZ}` }}><div style={{ fontSize: 9.5, color: "#5B6B7F", fontWeight: 700 }}>{t}</div><div style={{ fontSize: 16, fontWeight: 800, color: LAC }}>{v}</div>{alt ? <div style={{ fontSize: 9, color: "#6B7A8C" }}>{alt}</div> : null}</div>;
+  return (
+    <div style={{ fontFamily: "Arial, Helvetica, sans-serif", color: "#1a1a1a" }}>
+      <div style={{ background: LAC, color: "#fff", padding: "10px 12px", borderRadius: 6 }}>
+        <div style={{ fontSize: 9.5, letterSpacing: 1.5, fontWeight: 700, opacity: .85 }}>ÖĞRETMEN BİLGİ NOTU · DENEME SONUCU</div>
+        <div style={{ fontSize: 18, fontWeight: 800 }}>{sinif} · Deneme {no}</div>
+        <div style={{ fontSize: 9.5, opacity: .85 }}>{today()}{P ? ` · Değişimler Deneme ${pdrYonEk(P)} göre, iki denemeye de giren öğrencilerle` : ""} · Soyadları maskelidir</div>
+      </div>
+      <div style={{ display: "flex", border: `1px solid ${CIZ}`, borderTop: "none", borderRadius: "0 0 6px 6px", marginBottom: 4 }}>
+        {deger("Sınıf ort.", f1(sb.ort), `${sb.n} öğrenci`)}
+        {deger("Okul ort.", f1(S.okul.ort), `${S.okul.n} öğrenci`)}
+        {deger("Şube sırası", sira ? `${sira}/${sir.length}` : "—")}
+        {deger("Sınıfın değişimi", isr(sinifE), P ? `okul ${isr(okulE)}` : "ilk deneme")}
+      </div>
+      {R.sube[sinif] && <>
+        {bas(sira_(), "Öğretmene Not: Değerlendirme ve Öneriler")}
+        <div style={{ background: "#F7F9FC", border: `1px solid ${CIZ}`, borderRadius: 6, padding: "7px 9px" }}>
+          {R.sube[sinif].ozet.map((t, i) => <div key={i} style={{ fontSize: 11, lineHeight: 1.5, marginBottom: 2 }}>– {t}</div>)}
+          {R.sube[sinif].oneri.length > 0 && <div style={{ marginTop: 5, paddingTop: 5, borderTop: `1px dashed ${CIZ}` }}>{R.sube[sinif].oneri.map((t, i) => <div key={i} style={{ fontSize: 11, lineHeight: 1.5, color: LAC, fontWeight: 700 }}>→ {t}</div>)}</div>}
+        </div>
+      </>}
+      {okulVar && <>
+        {bas(sira_(), "Okul Geneli: Değişimin Sebebi")}
+        {(R.okul || []).map((t, i) => <div key={"o" + i} style={{ fontSize: 11, lineHeight: 1.5, marginBottom: 2 }}>– {sade(t)}</div>)}
+        {dy.map(d => <div key={d.k} style={{ fontSize: 11, lineHeight: 1.5, marginBottom: 2, color: d.tur === "dusus" ? "#9A3412" : d.tur === "artis" ? "#1A7F4E" : "#1a1a1a" }}>– {d.metin}</div>)}
+      </>}
+      {bas(sira_(), "Ders Ders Sınıf Durumu")}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr><th style={{ ...th, textAlign: "left" }}>Ders</th><th style={th}>Sınıf</th><th style={th}>Okul</th><th style={th}>Fark</th><th style={th}>Sıra</th>{P ? <><th style={th}>Sınıf değ.</th><th style={th}>Okul değ.</th></> : null}<th style={th}>Yanlış</th><th style={th}>Boş</th></tr></thead>
+        <tbody>{dersler.filter(d => sb.ders[d.key] != null).map(d => {
+          const k = d.key, fark = sb.ders[k] - S.okul.ders[k], dsir = sir.filter(t => S.subeler[t].ders[k] != null).sort((a, b) => S.subeler[b].ders[k] - S.subeler[a].ders[k]);
+          const sd = sbp && sbp.ders[k] != null ? sb.ders[k] - sbp.ders[k] : null, od = R.E && R.E.ders[k] ? R.E.ders[k].fark : null;
+          return <tr key={k}><td style={{ ...td, textAlign: "left", fontWeight: 700 }}>{kisa(d)}</td><td style={{ ...td, fontWeight: 800 }}>{f1(sb.ders[k])}</td><td style={td}>{f1(S.okul.ders[k])}</td><td style={{ ...td, color: renk(fark), fontWeight: 700 }}>{isr(fark)}</td><td style={td}>{dsir.indexOf(sinif) + 1}/{dsir.length}</td>{P ? <><td style={{ ...td, color: renk(sd) }}>{isr(sd)}</td><td style={td}>{isr(od)}</td></> : null}<td style={td}>{sb.dyb[k] ? f1(sb.dyb[k].y) : "—"}</td><td style={td}>{sb.dyb[k] ? f1(sb.dyb[k].b) : "—"}</td></tr>;
+        })}</tbody>
+      </table>
+      <div style={{ fontSize: 9.5, color: "#5B6B7F", marginTop: 3 }}>Fark = sınıf − okul ortalaması. Sınıfın değişimini okulun değişimiyle birlikte okuyun: okulun geneli düştüyse sebep büyük ölçüde sınavdır.</div>
+      {bas(sira_(), "Şubeler (ortalamaya göre sıralı)")}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr><th style={{ ...th, textAlign: "left" }}>Şube</th><th style={th}>Öğr.</th><th style={th}>Ort.</th>{dersler.map(d => <th key={d.key} style={th}>{kisa(d)}</th>)}{P ? <th style={th}>D{P}</th> : null}</tr></thead>
+        <tbody>
+          {sir.map(t => { const x = S.subeler[t], ben = t === sinif, xp = Sp && Sp.subeler[t]; return <tr key={t} style={{ background: ben ? "#DCE6F4" : "transparent", fontWeight: ben ? 800 : 400 }}><td style={{ ...td, textAlign: "left" }}>{t}{ben ? " (bu sınıf)" : ""}</td><td style={td}>{x.n}</td><td style={{ ...td, fontWeight: 800 }}>{f1(x.ort)}</td>{dersler.map(d => <td key={d.key} style={td}>{f1(x.ders[d.key])}</td>)}{P ? <td style={td}>{xp ? f1(xp.ort) : "—"}</td> : null}</tr>; })}
+          <tr style={{ background: ACIK, fontWeight: 800 }}><td style={{ ...td, textAlign: "left" }}>Okul</td><td style={td}>{S.okul.n}</td><td style={td}>{f1(S.okul.ort)}</td>{dersler.map(d => <td key={d.key} style={td}>{f1(S.okul.ders[d.key])}</td>)}{P ? <td style={td}>{f1(Sp.okul.ort)}</td> : null}</tr>
+        </tbody>
+      </table>
+      {bas(sira_(), `Öğrenci Netleri — Deneme ${no}`)}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr><th style={th}>#</th><th style={{ ...th, textAlign: "left" }}>Öğrenci</th>{dersler.map(d => <th key={d.key} style={th}>{kisa(d)}</th>)}<th style={th}>Toplam</th><th style={th}>Okul sırası</th>{P ? <th style={th}>Değişim</th> : null}</tr></thead>
+        <tbody>{ogr.map((x, i) => { const dg = onceki[x.id] != null ? x.net - onceki[x.id] : null; return <tr key={x.id}><td style={td}>{i + 1}</td><td style={{ ...td, textAlign: "left", whiteSpace: "nowrap" }}>{x.ad}</td>{dersler.map(d => { const v = pdrDersNet(x, d.key); return <td key={d.key} style={td}>{v == null ? "—" : f1(v)}</td>; })}<td style={{ ...td, fontWeight: 800 }}>{f1(x.net)}</td><td style={td}>{x.sira}</td>{P ? <td style={{ ...td, color: renk(dg) }}>{isr(dg)}</td> : null}</tr>; })}</tbody>
+      </table>
+      {tumNo.length > 1 && <>
+        {bas(sira_(), "Yıl Boyu Toplam Netler")}
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th style={{ ...th, textAlign: "left" }}>Öğrenci</th>{tumNo.map(n => <th key={n} style={th}>D{n}</th>)}<th style={th}>Ort.</th></tr></thead>
+          <tbody>{tumSatir.map((r, i) => { const v = tumNo.map(n => r.n[n]).filter(x => x != null); return <tr key={r.ad + i}><td style={{ ...td, textAlign: "left", whiteSpace: "nowrap" }}>{r.ad}</td>{tumNo.map(n => <td key={n} style={td}>{r.n[n] == null ? "·" : f1(r.n[n])}</td>)}<td style={{ ...td, fontWeight: 800 }}>{f1(pdrOrt(v))}</td></tr>; })}
+            <tr style={{ background: ACIK, fontWeight: 800 }}><td style={{ ...td, textAlign: "left" }}>Sınıf ort.</td>{tumNo.map(n => <td key={n} style={td}>{f1(pdrOrt((D[n] || []).filter(x => x.sinif === sinif).map(x => x.net)))}</td>)}<td style={td}></td></tr>
+            <tr style={{ fontWeight: 700, color: "#5B6B7F" }}><td style={{ ...td, textAlign: "left" }}>Okul ort.</td>{tumNo.map(n => <td key={n} style={td}>{f1(pdrOrt((D[n] || []).map(x => x.net)))}</td>)}<td style={td}></td></tr>
+          </tbody>
+        </table>
+      </>}
+      <div style={{ fontSize: 9, color: "#7A8899", marginTop: 12, borderTop: `1px solid ${CIZ}`, paddingTop: 4 }}>Rehberlik servisinin deneme verilerinden hazırlanmıştır. Öğrenci bilgileri gizlidir; yalnızca sınıf rehber öğretmeniyle paylaşılmak içindir.</div>
+    </div>
+  );
+}
 function SinifProfili({ ogrenciler, setOgrenciler, records, riskListesi, aktifYil, sinifListesi, setSinifListesi, denemeler, sinavTuru, onSinifSilTumVeri, kademe, setTab, setAktifOgrenci, aktifOgrenci, profiles, profiles2, onRaporAc, sosyometri }) {
   const [seciliSinif, setSeciliSinif] = useState(null);
   const [cinsiyetDuzenleAcik, setCinsiyetDuzenleAcik] = useState(false);
@@ -27912,6 +28026,8 @@ function SinifProfili({ ogrenciler, setOgrenciler, records, riskListesi, aktifYi
         <RiskOzetKartlari ogrenciler={st.ogr} kompakt baslik="📊 Geçmiş Dönem Deneme Risk Dağılımı" />
 
         <SinifDenemeGrafigi ogrenciler={st.ogr} denemeler={denemeler} sinavTuru={sinavTuru} vurgulananAd={aktifOgrenci?.name} />
+
+        <PusulaOgretmenNotu sinif={seciliSinif} kayitli={yilOgrencileri} denemeler={denemeler} sinavTuru={sinavTuru} />
 
         {/* Görüşme Konuları */}
         {st.konuSirali.length > 0 && (
