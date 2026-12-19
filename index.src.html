@@ -12852,7 +12852,6 @@ function RadarChart({ scores, size = 240, glass = false }) {
   const gridColorOuter = glass ? "rgba(255,255,255,0.55)" : BORDER;
   const axisColor = glass ? "rgba(255,255,255,0.3)" : BORDER;
   const fillColor = glass ? "#ffffff" : ACCENT;
-  const labelColor = glass ? "#ffffff" : TEXT;
 
   return (
     <svg width="100%" style={{ maxWidth: totalW, display: "block", height: "auto" }} viewBox={`0 0 ${totalW} ${totalH}`}>
@@ -18188,7 +18187,7 @@ function HatirlaticiEkrani({ kayitliListesi, aktifOgrenci, setAktifOgrenci, hati
   }
 
   const inp = { width:"100%", padding:"9px 11px", border:`1px solid ${BORDER}`,boxShadow:"0 4px 12px rgba(20,40,32,0.14), 0 1px 3px rgba(20,40,32,0.10)", borderRadius: 8, fontSize: 12.5, boxSizing:"border-box" };
-  const MOR = PURPLE, MOR_ACIK = PURPLE_LIGHT;
+  const MOR = PURPLE;
 
   return (
     <div style={{ padding: 16, maxWidth: 1280, margin: "0 auto" }}>
@@ -24600,7 +24599,7 @@ function pusulaNetPlanHtml({ ad, sinif, numara, adGizle, veri, aralikNo, dersler
   const n = (x) => (Math.round(x * 10) / 10).toFixed(1).replace(".", ",");
   const E = (t) => String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const kim = adGizle ? (numara ? `Öğrenci No: ${E(numara)}` : "Öğrenci") : E(ad);
-  const L = "#1F3B57", L2 = "#2E5A7A";
+  const L = "#1F3B57";
   const css = `@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:"Segoe UI",Roboto,Arial,sans-serif;color:#1a1a1a;margin:0;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .s{page-break-after:always}.s:last-child{page-break-after:auto}.bas{border-bottom:3px solid ${L};padding-bottom:6px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:flex-end}
 .et{font-size:9.5px;letter-spacing:1.2px;color:#5A6B7B;font-weight:700}.ad{font-size:20px;font-weight:800;color:${L}}.alt{font-size:11px;color:#5A6B7B}
@@ -26638,7 +26637,6 @@ function ProfilMerkez({
   const mevcutP1 = profiles.find(p => pdrAyniOgrenci(p.studentName, p.className, seciliAd, seciliSinif, p.numara, seciliNumara));
   const mevcutP2 = profiles2.find(p => pdrAyniOgrenci(p.studentName, p.className, seciliAd, seciliSinif, p.numara, seciliNumara));
   const ogrRec = records.filter(r => pdrAyniOgrenci(r.studentName, r.className, seciliAd, seciliSinif, r.numara, seciliNumara));
-  const ogrRec2 = ogrRec; // alias for P2 context
   const ilgiNottan = useMemo(() => pdrIlgiNottan(ogrRec), [records, seciliAd, seciliSinif, seciliNumara]);
   const ogrDeneme = pdrSozlukOku(denemeler, seciliAd, seciliSinif, seciliNumara) || {};
   const denemeGirilen = Object.entries(ogrDeneme).filter(([k])=>k!=="7sinif").sort((a,b)=>a[0]-b[0]).map(([no,nets])=>({
@@ -26785,7 +26783,6 @@ function ProfilMerkez({
   // Kaydet
   async function handleKaydet() {
     if (!seciliAd.trim()) return;
-    const adKey = seciliAd.toLocaleLowerCase("tr").trim();
     // Stale closure sorununu önle — anlık bul
     const curP1 = profiles.find(p => pdrAyniOgrenci(p.studentName, p.className, seciliAd, seciliSinif, p.numara, seciliNumara));
     const curP2 = profiles2.find(p => pdrAyniOgrenci(p.studentName, p.className, seciliAd, seciliSinif, p.numara, seciliNumara));
@@ -29514,11 +29511,6 @@ export default function App() {
 
   // Seçili kademeye ait görüşmeler (ilkokul seçiliyken ortaokul görüşmeleri sayılmaz/listelenmez; veri silinmez)
   const kademeRecords = records.filter(r => pdrKademeUyumlu(r.className, kademe));
-  const filtered = kademeRecords.filter(r =>
-    pdrAdAra(r.studentName, search) || r.className?.toLocaleLowerCase("tr").includes(search.toLocaleLowerCase("tr"))
-  );
-  const byStudent = filtered.reduce((acc, r) => { acc[r.studentName] = acc[r.studentName] || []; acc[r.studentName].push(r); return acc; }, {});
-  const byDate = filtered.reduce((acc, r) => { acc[r.date] = acc[r.date] || []; acc[r.date].push(r); return acc; }, {});
 
   const totalRecs = kademeRecords.length;
   const studentRecs = kademeRecords.filter(r => (r.meetingType || "Öğrenci") === "Öğrenci");
