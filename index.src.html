@@ -23885,33 +23885,6 @@ function pdrOkulEslesikFark(D, a, b, dersler) {
   (dersler || []).forEach(d => { const f = c.map(([p, q]) => { const u = pdrDersNet(p, d.key), v = pdrDersNet(q, d.key); return u == null || v == null ? null : v - u; }).filter(v => v != null); if (f.length >= 5) ders[d.key] = { fark: pdrOrt(f), n: f.length }; });
   return { a, b, n: c.length, toplam: c.length >= 5 ? pdrOrt(c.map(([p, q]) => q.net - p.net)) : null, ders };
 }
-// Puan kanıtı (netlerden bağımsız zorluk ölçüsü): MEBİ puanı Türkiye geneline göre hesaplanır.
-// Her denemede puan ~ ağırlıklı net (Türkçe/Mat/Fen ×4, diğerleri ×1) doğrusu çizilir; aynı ağırlıklı nete
-// verilen puan bu denemede daha yüksekse Türkiye geneli daha düşük yapmış demektir → sınav zorlaşmış.
-// Böylece okulun çalışma davranışından gelen değişim, sınavın zorluğundan ayrılır.
-const PDR_LGS_KATSAYI = { turkce: 4, mat: 4, fen: 4, sosyal: 1, din: 1, ingilizce: 1 };
-function pdrPuanKaniti(D, a, b) {
-  const nokta = no => (D[no] || []).map(x => { const n = x.nets || {}, p = parseFloat(n._puan); if (isNaN(p) || !Object.keys(PDR_LGS_KATSAYI).every(k => pdrDersNet(x, k) != null)) return null; return [Object.entries(PDR_LGS_KATSAYI).reduce((t, [k, c]) => t + c * pdrDersNet(x, k), 0), p]; }).filter(Boolean);
-  const A = nokta(a), B = nokta(b); if (A.length < 20 || B.length < 20) return null;
-  const dogru = l => { const mx = pdrOrt(l.map(v => v[0])), my = pdrOrt(l.map(v => v[1])), sxx = l.reduce((t, v) => t + (v[0] - mx) ** 2, 0), sxy = l.reduce((t, v) => t + (v[0] - mx) * (v[1] - my), 0), syy = l.reduce((t, v) => t + (v[1] - my) ** 2, 0); const k = sxx ? sxy / sxx : 0; return { k, a: my - k * mx, r: sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0 }; };
-  const da = dogru(A), db = dogru(B); if (da.r < 0.6 || db.r < 0.6 || da.k <= 0 || db.k <= 0) return null;
-  const ref = pdrOrt(A.concat(B).map(v => v[0])), delta = (db.a + db.k * ref) - (da.a + da.k * ref), k = (da.k + db.k) / 2;
-  // delta > 0: aynı nete daha çok puan → Türkiye düştü → sınav zorlaştı. Ağırlıklı net karşılığı / 4 ≈ ana ders neti
-  return { delta, netKarsilik: delta / k / 4, tur: delta >= 5 ? "zor" : delta <= -5 ? "kolay" : "benzer", n: [A.length, B.length] };
-}
-// Okul genelindeki değişimin kaynağı: sınavın zorluğu mu, okulun çalışması mı? (puan kanıtı + aynı öğrencilerin net değişimi)
-function pdrDegisimKaynagi(D, a, b, dersler) {
-  const E = pdrOkulEslesikFark(D, a, b, dersler), K = pdrPuanKaniti(D, a, b), net = E.toplam;
-  const f1 = x => (Math.round(Math.abs(x) * 10) / 10).toFixed(1).replace(".", ",");
-  let tur = "belirsiz", metin = "";
-  if (K && net != null) {
-    const pk = `Aynı net için verilen puan Deneme ${a} → Deneme ${b} arasında ${f1(K.delta)} puan ${K.delta >= 0 ? "arttı" : "azaldı"}`;
-    if (K.tur === "zor") { tur = net < -0.5 ? "sinav" : "zor-ama-artis"; metin = `${pk}: puan Türkiye geneline göre hesaplandığı için bu, Türkiye'nin de bu denemede daha düşük yaptığını gösterir — sınav zorlaştı (yaklaşık ${f1(K.netKarsilik)} ana ders neti kadar). ${net < -0.5 ? `Okulun ${f1(net)} netlik düşüşü büyük ölçüde sınavdan.` : "Sınav zorlaştığı halde okulun neti düşmedi: okul Türkiye'ye göre ilerledi."}`; }
-    else if (K.tur === "kolay") { tur = net > 0.5 ? "kolay" : "kolay-ama-dusus"; metin = `${pk}: Türkiye geneli bu denemede daha yüksek yaptı — sınav kolaylaştı. ${net > 0.5 ? "Okulun net artışının bir kısmı sınavın kolaylığından; artışı abartmayın." : "Sınav kolaylaştığı halde okulun neti artmadı: okul Türkiye'ye göre geriledi, çalışma davranışına bakın."}`; }
-    else { tur = net <= -1 ? "okul-dusus" : net >= 1 ? "okul-artis" : "sabit"; metin = `Puana göre iki denemenin zorluğu benzer (aynı nete verilen puan farkı ${f1(K.delta)}). ${net <= -1 ? `Okulun ${f1(net)} netlik düşüşü sınavdan değil, okula özgü: çalışma davranışına (deneme sonrası analiz, düzenli tekrar, motivasyon) bakın.` : net >= 1 ? `Okulun ${f1(net)} netlik artışı gerçek bir ilerleme.` : "Okulun neti de pek değişmedi."}`; }
-  }
-  return { E, K, net, tur, metin };
-}
 // Şube başına ders ortalamaları ve yanlış/boş ortalamaları (yalnız o dersi giren öğrenciler)
 function pdrSubeIstatistik(l, dersler) {
   const G = {}; (l || []).forEach(x => { (G[x.sinif] ||= []).push(x); });
@@ -23931,17 +23904,16 @@ function pdrSubeOnerileri(D, no, dersler) {
   const ad = k => PDR_DERS_TAM_AD[k] || (dersler.find(d => d.key === k) || {}).label || k;
   const P = [...Array(Math.max(0, no - 1)).keys()].map(i => no - 1 - i).find(n => (D[n] || []).length) || null;
   const S = pdrSubeIstatistik(D[no], dersler), Sp = P ? pdrSubeIstatistik(D[P], dersler) : null;
-  const KY = P ? pdrDegisimKaynagi(D, P, no, dersler) : null, E = KY ? KY.E : null;
-  // Rehber Pusula'da MEBİ soru analizi yok: ders yorumları yalnız net değişimi ve puan kanıtıyla yapılır
+  // Okul genelindeki değişimin sınavdan mı çalışmadan mı geldiği ayrılmaz: MEBİ puanı her denemede aynı sabit formülle hesaplanıyor,
+  // sınavın zorluğunu göstermiyor ("puan kanıtı" 24.12.2026'da kaldırıldı); Pusula'da soru analizi de yok.
+  const E = P ? pdrOkulEslesikFark(D, P, no, dersler) : null;
   const Z = null, Zp = null;
   const subeAd = Object.keys(S.subeler).sort((a, b) => a.localeCompare(b, "tr"));
   const dk = dersler.map(d => d.key).filter(k => S.okul.ders[k] != null);
   const okul = [], arasi = [], sube = {};
   // ── OKUL GENELİ ──
   okul.push(`Deneme ${pdrYonEk(no)} ${S.okul.n} öğrenci girdi, okul ortalaması ${f1(S.okul.ort)} net.${P ? ` Deneme ${pdrYonEk(P)} ${Sp.okul.n} öğrenci girmişti${Math.abs(S.okul.n - Sp.okul.n) >= Math.max(10, Sp.okul.n * 0.1) ? ` — katılım ${S.okul.n > Sp.okul.n ? "arttı" : "azaldı"}; bu yüzden karşılaştırmada iki denemeye de giren ${E.n} öğrenci esas alındı` : ""}.` : ""}`);
-  if (KY && KY.metin) okul.push(`⚖️ Puan kanıtı: ${KY.metin}`);
-  else if (P && E && E.toplam != null && Math.abs(E.toplam) >= 1) okul.push(`⚖️ Puan kanıtı yok (puanlı ve 6 dersi girilmiş en az 20 öğrenci gerekir); okulun ${isr(E.toplam)} netlik değişiminin sınavdan mı çalışmadan mı olduğu ayrılamıyor. Her iki denemenin sözel ve sayısal sonuçlarını (puanlı) yükleyin.`);
-  if (KY && (KY.tur === "okul-dusus" || KY.tur === "kolay-ama-dusus")) okul.push(`⚠️ Okulun geneli birlikte düştü ve sınav bunu açıklamıyor: ortak bir çalışma sorunu olabilir (dönem sonu yoğunluğu, motivasyon, deneme sonrası analiz yapılmaması). Bu durumda öğrencilerin "okula göre" değişimi düşüşü gizler; tek tek değil, okul genelinde ele alın.`);
+  if (P && E && E.toplam != null && Math.abs(E.toplam) >= 1) okul.push(`⚖️ İki denemeye de giren öğrencilerin ortalaması ${isr(E.toplam)} net değişti. ${E.toplam < 0 ? "Sebep sınavın zorlaşması da okul genelinde çalışmanın azalması da olabilir; ikisi netlerden ayırt edilemez. Ders öğretmenlerine soruların zorluğunu sorun, öğrencilerin çalışma düzenine de bakın." : "Sınav kolaylaşmış da olabilir, okul ilerlemiş de; bir sonraki denemeyle netleşir."}`);
   const dersYorum = [];
   if (P) dk.forEach(k => {
     const e = E.ders[k]; if (!e) return;
@@ -23951,8 +23923,8 @@ function pdrSubeOnerileri(D, no, dersler) {
     let t = `${ad(k)}: aynı öğrencilerde ${isr(e.fark)} net; ${ss.length} şubenin ${dus} tanesinde düştü, ${yuk} tanesinde arttı.`;
     const genelDusus = e.fark <= -0.4 && dus >= ss.length * 0.65, genelArtis = e.fark >= 0.4 && yuk >= ss.length * 0.65;
     let tur = "karisik";
-    if (genelDusus) { tur = "dusus"; t += zf != null && zf >= 0.15 ? " Soru analizi de bu dersin sorularının daha zor olduğunu gösteriyor: düşüş büyük ölçüde sınavın zorluğundan, öğrencilere bunu söyleyin." : zf != null && zf <= -0.15 ? " Soru analizine göre bu dersin soruları zorlaşmadı, kolaylaştı: düşüş çalışma, hazırlık ya da konu eksikliğinden; ders öğretmeniyle paylaşın." : zf != null ? " Soru analizinde zorluk farkı yok: düşüş büyük ölçüde çalışmadan ya da yeni konulardaki eksiklerden." : " Düşüş okulun geneline yayılmış: ya bu dersin soruları zorlaştı ya da okul genelinde bu derse çalışma azaldı. Hangisi olduğunu yukarıdaki puan kanıtı gösterir."; }
-    else if (genelArtis) { tur = "artis"; t += zf != null && zf <= -0.15 ? " Soru analizine göre bu dersin soruları kolaylaşmıştı; artışın bir kısmı sınavdan, abartmayın." : zf != null && zf >= 0.15 ? " Soru analizi bu dersin sorularını daha zor gösteriyordu ama netler arttı: bu dersteki ilerleme gerçek, çalışmanın karşılığı." : zf != null ? " Soru analizinde zorluk farkı yok: artış büyük ölçüde çalışmanın karşılığı." : " Artış okulun geneline yayılmış: ya sorular kolaylaştı ya da okul genelinde çalışma arttı. Hangisi olduğunu yukarıdaki puan kanıtı gösterir."; }
+    if (genelDusus) { tur = "dusus"; t += zf != null && zf >= 0.15 ? " Soru analizi de bu dersin sorularının daha zor olduğunu gösteriyor: düşüş büyük ölçüde sınavın zorluğundan, öğrencilere bunu söyleyin." : zf != null && zf <= -0.15 ? " Soru analizine göre bu dersin soruları zorlaşmadı, kolaylaştı: düşüş çalışma, hazırlık ya da konu eksikliğinden; ders öğretmeniyle paylaşın." : zf != null ? " Soru analizinde zorluk farkı yok: düşüş büyük ölçüde çalışmadan ya da yeni konulardaki eksiklerden." : " Düşüş okulun geneline yayılmış: ya bu dersin soruları zorlaştı ya da okul genelinde bu derse çalışma azaldı. Ders öğretmeniyle birlikte değerlendirin."; }
+    else if (genelArtis) { tur = "artis"; t += zf != null && zf <= -0.15 ? " Soru analizine göre bu dersin soruları kolaylaşmıştı; artışın bir kısmı sınavdan, abartmayın." : zf != null && zf >= 0.15 ? " Soru analizi bu dersin sorularını daha zor gösteriyordu ama netler arttı: bu dersteki ilerleme gerçek, çalışmanın karşılığı." : zf != null ? " Soru analizinde zorluk farkı yok: artış büyük ölçüde çalışmanın karşılığı." : " Artış okulun geneline yayılmış: ya sorular kolaylaştı ya da okul genelinde çalışma arttı. Ders öğretmeniyle birlikte değerlendirin."; }
     else if (Math.abs(e.fark) >= 0.4) t += " Şubeler farklı yönde değişti; değişim sınavdan çok şubelerden kaynaklanıyor (aşağıdaki şube yorumlarına bakın).";
     dersYorum.push({ k, tur, metin: t, fark: e.fark, dus, yuk, n: ss.length, zf });
   });
@@ -24001,7 +23973,7 @@ function pdrSubeOnerileri(D, no, dersler) {
     if (medOrt - x.ort >= 3) oneri.push(`Sınıf rehberlik saatinde haftalık çalışma planı ve deneme sonrası analiz etkinliği yapılabilir.`);
     sube[s] = { ozet: o, oneri };
   });
-  return { no, P, okul, dersYorum, arasi, sube, subeAd, E, KY };
+  return { no, P, okul, dersYorum, arasi, sube, subeAd, E };
 }
 // ===== ÖĞRENCİ DENEME GİDİŞATI (cihazda hesaplanır) =====
 // denemeler: [{ no, nets, toplam }] (deneme sırasıyla), dersler: [{ key, label, maks, color }]
@@ -24045,9 +24017,9 @@ function pdrDenemeGidisat(denemeler, dersler) {
 function PusulaGelisimKarnesi({ denemeler, dersler, okulD }) {
   const g = useMemo(() => pdrDenemeGidisat(denemeler, dersler), [denemeler, dersler]);
   // Zorluk düzeltmesi: aynı ilk ve son denemeye giren okulun değişimi (Δo = öğrencinin değişimi − okulun değişimi)
-  const ky = useMemo(() => okulD && g.n >= 2 ? pdrDegisimKaynagi(okulD, g.ilk.no, g.son.no, dersler) : null, [okulD, g, dersler]);
+  const ok = useMemo(() => okulD && g.n >= 2 ? pdrOkulEslesikFark(okulD, g.ilk.no, g.son.no, dersler) : null, [okulD, g, dersler]);
   if (g.n < 2) return null;
-  const ok = ky ? ky.E : null, okT = ok && ok.toplam != null ? ok.toplam : null, ogrF = g.son.toplam - g.ilk.toplam, gor = okT != null ? ogrF - okT : null;
+  const okT = ok && ok.toplam != null ? ok.toplam : null, ogrF = g.son.toplam - g.ilk.toplam, gor = okT != null ? ogrF - okT : null;
   const y = PDR_DENEME_YON[g.yon], son = denemeler.slice(-6);
   const hucre = (deger, onceki, maks) => {
     if (onceki == null) return { bg: "#F8FAFC", fg: TEXT };
@@ -24100,7 +24072,7 @@ function PusulaGelisimKarnesi({ denemeler, dersler, okulD }) {
         <div style={{ fontSize: 11, color: MUTED, marginTop: 4 }}>Yeşil hücre bir önceki denemeye göre artış, kırmızı düşüş. Δ: Deneme {g.ilk.no} → Deneme {g.son.no} farkı.{ok ? " Δo: okula göre fark (okulun aynı iki denemedeki değişimi çıkarılmış)." : ""}</div>
         {okT != null && <div data-testid="karne-okul-ayari" style={{ marginTop: 6, borderLeft: "4px solid #1F3B57", background: "#EEF3F8", borderRadius: 6, padding: "6px 8px", fontSize: 12, color: "#1F3B57", lineHeight: 1.45 }}>
           <b>⚖️ Okul ayarı:</b> okul {pdrNetYaz(okT, true)}, öğrenci {pdrNetYaz(ogrF, true)} → okula göre <b>{pdrNetYaz(gor, true)}</b>.
-          {okT <= -2 && ogrF < 0 ? (gor <= -2 ? " Okulun genelinden daha çok düştü: düşüş öğrenciye özgü, çalışma düzenini konuşun." : ky.tur === "sinav" ? " Okulun geneli de düştü ve puan kanıtı sınavın zorlaştığını gösteriyor: düşüşün büyük kısmı sınavdan." : ky.tur === "okul-dusus" || ky.tur === "kolay-ama-dusus" ? " Okulun geneli de düştü ama puan kanıtına göre sınav bunu açıklamıyor: okul genelinde bir çalışma sorunu olabilir." : " Okulun geneli de aynı ölçüde düştü: sebep sınav ya da okul genelinde çalışmanın azalması olabilir.") : okT >= 2 && ogrF > 0 && gor < 1 ? (ky.tur === "kolay" ? " Artış okulun genelindeki kadar ve sınav kolaylaşmış: artışı abartmayın." : " Artış okulun genelindeki artış kadar.") : ""}
+          {okT <= -2 && ogrF < 0 ? (gor <= -2 ? " Okulun genelinden daha çok düştü: düşüş öğrenciye özgü, çalışma düzenini konuşun." : " Okulun geneli de aynı ölçüde düştü: sebep sınav ya da okul genelinde çalışmanın azalması olabilir.") : okT >= 2 && ogrF > 0 && gor < 1 ? " Artış okulun genelindeki artış kadar; sınav kolaylaşmış da olabilir." : ""}
         </div>}
       </div>
     </div>
@@ -24679,15 +24651,14 @@ function PusulaSubeRaporu({ D, no, dersler }) {
   const R = useMemo(() => pdrSubeOnerileri(D, no, dersler), [D, no, dersler]);
   const [sube, setSube] = useState("");
   const s = R.subeAd.includes(sube) ? sube : (R.subeAd[0] || "");
-  const KT = { sinav: ["SINAV ZORLAŞTI", "#B45309"], "zor-ama-artis": ["SINAV ZOR, OKUL İLERLEDİ", "#1A8C5B"], kolay: ["SINAV KOLAYLAŞTI", "#2563EB"], "kolay-ama-dusus": ["OKULA ÖZGÜ GERİLEME", "#C0392B"], "okul-dusus": ["OKULA ÖZGÜ DÜŞÜŞ", "#C0392B"], "okul-artis": ["GERÇEK İLERLEME", "#1A8C5B"], sabit: ["BENZER ZORLUK", "#475569"] };
-  const kt = R.KY && KT[R.KY.tur], bant = (t, sag) => <div style={{ background: "linear-gradient(90deg,#1F3B57,#2E5A7A)", color: "#fff", padding: "7px 10px", fontSize: 12, fontWeight: 800, letterSpacing: 0.3, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}><span>{t}</span>{sag}</div>;
+  const okF = R.E && R.E.toplam != null ? R.E.toplam : null, bant = (t, sag) => <div style={{ background: "linear-gradient(90deg,#1F3B57,#2E5A7A)", color: "#fff", padding: "7px 10px", fontSize: 12, fontWeight: 800, letterSpacing: 0.3, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}><span>{t}</span>{sag}</div>;
   const kutu = { border: "1px solid #D9E2EC", borderRadius: 12, overflow: "hidden", marginTop: 10, background: "#fff" };
   const f1 = x => (Math.round(x * 10) / 10).toFixed(1).replace(".", ","), isr = x => Math.abs(x) < 0.05 ? "0,0" : (x > 0 ? "+" : "−") + f1(Math.abs(x));
   const dAd = k => PDR_DERS_TAM_AD[k] || k;
   return (
     <div data-testid="ps-sube-raporu">
       <div style={kutu}>
-        {bant("OKUL DURUMU", <span data-ps-kaynak={R.KY ? R.KY.tur : "yok"} style={{ background: "#fff", color: kt ? kt[1] : "#64748B", borderRadius: 6, padding: "2px 7px", fontSize: 10.5 }}>{kt ? kt[0] : "PUAN KANITI YOK"}</span>)}
+        {bant("OKUL DURUMU", okF != null ? <span data-ps-degisim style={{ background: "#fff", color: okF <= -1 ? "#C0392B" : okF >= 1 ? "#1A8C5B" : "#475569", borderRadius: 6, padding: "2px 7px", fontSize: 10.5 }}>{isr(okF)} NET</span> : null)}
         <div style={{ padding: "8px 10px", fontSize: 12.5, color: TEXT, lineHeight: 1.5 }}>
           {R.okul.map((t, i) => <div key={i} style={{ marginBottom: 4 }}>{t}</div>)}
         </div>
