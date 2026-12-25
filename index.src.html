@@ -23358,7 +23358,7 @@ function OgrenciYonetim({
             {[
               { key:"ozet", label:"Özet" },
               { key:"gorusme", label:`Görüşme (${ogrRec.length})` },
-              { key:"deneme", label:`Deneme (${Object.keys(ogrDeneme).length})` },
+              { key:"deneme", label:`Deneme (${denemeGirilen.length})` },
               { key:"profil", label:"Profil" },
             ].map(s => (
               <button key={s.key} onClick={() => setAktifSekme(s.key)} style={{
