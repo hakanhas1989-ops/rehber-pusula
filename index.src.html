@@ -16,20 +16,30 @@
 <script>
   // Kullanıcının kendi Anthropic API anahtarını yönetir. Her müşteri kendi
   // anahtarını Ayarlar bölümünden girer; AI faturası doğrudan ona kesilir.
-  // "rpusula__" ön ekiyle saklanan her anahtar otomatik olarak Firestore'a da
-  // senkronize edilir (pdrSyncDown ile), böylece anahtar tarayıcıya değil hesaba bağlı olur.
+  // Anahtar YALNIZCA bu cihazda, hesaba özel adla saklanır; buluta gönderilmez
+  // (kullanıcı kararı, 12.12.2026). "rpusula__" ön eki bilerek kullanılmaz: o ön ekli
+  // kayıtlar çıkışta silinir, oysa müşteri her girişte anahtarı yeniden yazmamalı.
+  function pdrApiKeyAdi(uid) {
+    const u = uid || (window.pdrAuth && window.pdrAuth.currentUser && window.pdrAuth.currentUser.uid);
+    return u ? "pdr_claude_anahtari_" + u : "";
+  }
   function pdrGetApiKey() {
-    return localStorage.getItem("rpusula__apiKey") || "";
+    const ad = pdrApiKeyAdi();
+    return (ad && localStorage.getItem(ad)) || "";
   }
   function pdrSetApiKey(key) {
-    const trimmed = key.trim();
-    localStorage.setItem("rpusula__apiKey", trimmed);
-    const user = window.pdrAuth && window.pdrAuth.currentUser;
-    if (user && window.pdrDb) {
-      window.pdrDb.collection("users").doc(user.uid).collection("data").doc("apiKey")
-        .set({ value: trimmed, updatedAt: Date.now() })
-        .catch(err => console.log("API anahtarı buluta kaydedilemedi:", err));
-    }
+    const trimmed = key.trim(), ad = pdrApiKeyAdi();
+    if (!ad) return;
+    if (trimmed) localStorage.setItem(ad, trimmed); else localStorage.removeItem(ad);
+  }
+  // Eski sürümden kalan kopyayı cihazdaki yeni yerine taşır. Bu cihazda anahtar varsa o geçerlidir.
+  // Anahtarın cihazda durduğu kesinse true döner.
+  function pdrApiKeyTasi(uid, deger) {
+    const ad = pdrApiKeyAdi(uid), v = String(deger || "").trim();
+    try {
+      if (v && !localStorage.getItem(ad)) localStorage.setItem(ad, v);
+      return !v || !!localStorage.getItem(ad);
+    } catch (e) { return false; }
   }
   // Tüm AI çağrıları artık doğrudan Cloudflare Worker'a (PDR_AI_WORKER_URL)
   // gönderiliyor — bkz. her AI fonksiyonunun kendi içindeki fetch() çağrısı.
@@ -1197,6 +1207,7 @@ async function pdrSyncDown(uid) {
     pdrClearLocalCache();
   }
   localStorage.setItem("pdr_last_uid", uid);
+  if (pdrApiKeyTasi(uid, localStorage.getItem("rpusula__apiKey"))) localStorage.removeItem("rpusula__apiKey");
   try {
     const snap = await pdrDb.collection("users").doc(uid).collection("data").get();
     for (const doc of snap.docs) {
@@ -1212,6 +1223,15 @@ async function pdrSyncDown(uid) {
         const hamDeger = deger;
         try { deger = await pdrSifreliDegeriAc(doc.id, deger); }
         catch (e) { console.warn("Şifreli belge açılamadı, atlanıyor:", doc.id, e.message); deger = null; }
+        // Claude anahtarı bulutta tutulmaz: önce bu cihaza alınır, sonra buluttaki kopya silinir.
+        // Çözülemediyse (deger null) dokunulmaz.
+        if (doc.id === "apiKey") {
+          if (deger !== null && pdrApiKeyTasi(uid, deger)) {
+            pdrDb.collection("users").doc(uid).collection("data").doc("apiKey").delete()
+              .catch(err => console.warn("Buluttaki anahtar kopyası silinemedi, sonraki girişte denenecek:", err));
+          }
+          continue;
+        }
         // Yarıda kalmış şifreleme ya da eski sürümün düz yazdığı belge: arka planda şifrele
         if (deger !== null && pdrSifreUygulanir(doc.id) && !hamDeger.startsWith("ENC1:")) {
           pdrFirestoreYaz(uid, doc.id, deger).catch(err => console.warn("Otomatik şifreleme atlandı:", doc.id, err));
