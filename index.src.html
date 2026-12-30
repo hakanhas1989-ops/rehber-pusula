@@ -7223,6 +7223,9 @@ async function saveNetHaritasi(items) {
 async function loadKonuHaritasi() {
   try { const r = await window.storage.get("pdr-konu-haritasi"); return r ? JSON.parse(r.value) : {}; } catch { return {}; }
 }
+// Deneme analizleri: { öğrenci anahtarı: [{ id, tarih, metin, tur: "ai"|"kapali", denemeler: [no], ort }] } — en yenisi başta
+async function loadDenemeAnaliz() { try { const r = await window.storage.get("pdr-deneme-analiz"); return r ? JSON.parse(r.value) : {}; } catch { return {}; } }
+async function saveDenemeAnaliz(d) { try { await window.storage.set("pdr-deneme-analiz", JSON.stringify(d)); } catch (e) { console.warn(e); } }
 async function saveKonuHaritasi(data) {
   try { await window.storage.set("pdr-konu-haritasi", JSON.stringify(data)); } catch(e) { console.warn(e); }
 }
@@ -21409,7 +21412,8 @@ const PDR_YEDEK_EK_ALANLAR = [
   ["krizKayitlari", loadKrizKayitlari, saveKrizKayitlari],
   ["grupCalismalari", loadGrupCalismalari, saveGrupCalismalari],
   ["kademe", loadKademe, saveKademe],
-  ["sinavTuru", loadSinavTuru, saveSinavTuru]
+  ["sinavTuru", loadSinavTuru, saveSinavTuru],
+  ["denemeAnaliz", loadDenemeAnaliz, saveDenemeAnaliz]
 ];
 const PDR_YEDEK_UYARI_GUN = 30;
 
@@ -21423,7 +21427,7 @@ const PDR_YEDEK_UYARI_GUN = 30;
 //  • Yedekteki adlar eski maskeleme biçiminde olabilir ("Yı****"); mevcut öğrenciyle
 //    eşleşen adlar mevcut biçime çevrilir, böylece kayıt doğru öğrenciye bağlanır.
 //  • Tek değerli ayarlar (kademe, sınav türü, aktif yıl) değiştirilmez.
-const PDR_YEDEK_ALAN_AD = { ogrenciler: "Öğrenciler", records: "Görüşme kayıtları", profiles: "Profil 1", profiles2: "Profil 2", riskListesi: "Risk kayıtları", denemeler: "Denemeler (öğrenci)", sevkler: "Sevkler", mudahalePlan: "Müdahale planları", hazirlikNotlari: "Seans hazırlık notları", ilerlemeNotlari: "İlerleme notları", profNotlari: "Prof. Hakan notları", kutuphane: "Kütüphane", testKayitlari: "Test kayıtları", hatirlatmalar: "Hatırlatmalar", netHaritasiKayitlari: "Net haritası", konuHaritasiVerisi: "Konu haritası", bireyiTanima: "Bireyi tanıma", bdtAnaliz: "BDT analizi", sinavKaygisi: "Sınav kaygısı", oogDegerlendirmeler: "ÖÖG ön-tarama", castDegerlendirmeler: "Otizm taraması", pasDegerlendirmeler: "CAS taraması", pasPerformanslar: "CAS performans", akademikTaramalar: "Akademik düzey taraması", ilkokulTaramalar: "İlkokul düzey taraması", liseTaramalar: "Lise düzey taraması", benlikOlcekleri: "Benlik ölçeği", bilproDegerlendirmeler: "BİLPRO", sosyometri: "Sosyometri", krizKayitlari: "Kriz kayıtları", grupCalismalari: "Grup çalışmaları", uyumIzleme: "Uyum izleme", riskHaritasi: "Risk haritası", mudahaleOnerileri: "Müdahale önerileri", yillar: "Yıllar", sinifListesi: "Sınıf listesi" };
+const PDR_YEDEK_ALAN_AD = { denemeAnaliz: "Deneme analizleri", ogrenciler: "Öğrenciler", records: "Görüşme kayıtları", profiles: "Profil 1", profiles2: "Profil 2", riskListesi: "Risk kayıtları", denemeler: "Denemeler (öğrenci)", sevkler: "Sevkler", mudahalePlan: "Müdahale planları", hazirlikNotlari: "Seans hazırlık notları", ilerlemeNotlari: "İlerleme notları", profNotlari: "Prof. Hakan notları", kutuphane: "Kütüphane", testKayitlari: "Test kayıtları", hatirlatmalar: "Hatırlatmalar", netHaritasiKayitlari: "Net haritası", konuHaritasiVerisi: "Konu haritası", bireyiTanima: "Bireyi tanıma", bdtAnaliz: "BDT analizi", sinavKaygisi: "Sınav kaygısı", oogDegerlendirmeler: "ÖÖG ön-tarama", castDegerlendirmeler: "Otizm taraması", pasDegerlendirmeler: "CAS taraması", pasPerformanslar: "CAS performans", akademikTaramalar: "Akademik düzey taraması", ilkokulTaramalar: "İlkokul düzey taraması", liseTaramalar: "Lise düzey taraması", benlikOlcekleri: "Benlik ölçeği", bilproDegerlendirmeler: "BİLPRO", sosyometri: "Sosyometri", krizKayitlari: "Kriz kayıtları", grupCalismalari: "Grup çalışmaları", uyumIzleme: "Uyum izleme", riskHaritasi: "Risk haritası", mudahaleOnerileri: "Müdahale önerileri", yillar: "Yıllar", sinifListesi: "Sınıf listesi" };
 function pdrYedekAdEsle(ad, sinif, numara, ogrenciler) {
   if (!ad || !ogrenciler || !ogrenciler.length) return ad;
   const n = (x) => pdrSoyadMaskele(String(x || "")).toLocaleLowerCase("tr").trim();
@@ -21990,6 +21994,7 @@ function AyarlarEkrani({ ogrenciler, setOgrenciler, records, setRecords, profile
     const yeniProfNotlari = sozlukGuncelle(profNotlari);
     const yeniTestKayitlari = sozlukGuncelle(testKayitlari);
     const yeniKonuHaritasi = sozlukGuncelle(konuHaritasiVerisi || {});
+    await saveDenemeAnaliz(sozlukGuncelle(await loadDenemeAnaliz())); window.dispatchEvent(new Event("pdr-deneme-analiz-yenile"));
 
     // 4) Sosyometri — özel yapı: secimler hem anahtar (kimin seçimleri)
     // hem de değer dizisi (kimleri seçti) olarak öğrenci adı içeriyor.
@@ -25391,6 +25396,7 @@ function DenemeTabip({ denemeler, setDenemeler, kayitliListesi, aktifOgrenci, se
   const dersler = aktifDersler(sinavTuru);
   const [excelPanelAcik, setExcelPanelAcik] = useState(false);
   const [guncelYilExcelAcik, setGuncelYilExcelAcik] = useState(false);
+  const [analizSec, setAnalizSec] = useState(null); // kayıtlı analizlerden açık olan (null: en yenisi)
   const [denemeSilAcik, setDenemeSilAcik] = useState(false);
   const [denemeSiliniyor, setDenemeSiliniyor] = useState(false);
   const [gdoDaSil, setGdoDaSil] = useState(false);
@@ -25425,6 +25431,8 @@ function DenemeTabip({ denemeler, setDenemeler, kayitliListesi, aktifOgrenci, se
   });
 
   const girilenDenemeler = grafikData.filter(d => d.nets);
+  const analizKaydi = pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara), analizListesi = seciliOgrenci && Array.isArray(analizKaydi) ? analizKaydi : [];
+  const acikAnaliz = analizListesi.find(k => k.id === analizSec) || analizListesi[0] || null;
   const maxNet = 90;
   const chartW = 280, chartH = 140, padL = 30, padB = 20, padT = 10, padR = 10;
   const innerW = chartW - padL - padR;
@@ -25938,23 +25946,33 @@ function DenemeTabip({ denemeler, setDenemeler, kayitliListesi, aktifOgrenci, se
                     ))}
                   </div>
                   {/* AI Analiz Butonu */}
-                  <button onClick={() => handleDenemeAnaliz(seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara, "kapali")} disabled={denemeAiLoading} title="Yapay zekâ kullanmadan, cihazda ve ücretsiz"
+                  <button onClick={() => { setAnalizSec(null); handleDenemeAnaliz(seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara, "kapali"); }} disabled={denemeAiLoading} title="Yapay zekâ kullanmadan, cihazda ve ücretsiz"
                     style={{ width:"100%", padding:"11px", background:"linear-gradient(135deg, #1F7A5A 0%, #0F4D38 100%)", color:"#fff", border:"none", borderRadius: 12, fontSize: 12.5, fontWeight: 600, cursor:"pointer", marginBottom:8 }}>
                     🔒 Kapalı Sistemle Deneme Analizi
                   </button>
-                  <button onClick={() => handleDenemeAnaliz(seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara)} disabled={denemeAiLoading}
-                    style={{ width:"100%", padding:"11px", background: denemeAiLoading ? BORDER : PURPLE, color: denemeAiLoading ? MUTED : "#fff", border:"none", borderRadius: 12, fontSize: 12.5, fontWeight: 600, cursor:"pointer", marginBottom: pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara) ? 12 : 0 }}>
+                  <button onClick={() => { setAnalizSec(null); handleDenemeAnaliz(seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara); }} disabled={denemeAiLoading}
+                    style={{ width:"100%", padding:"11px", background: denemeAiLoading ? BORDER : PURPLE, color: denemeAiLoading ? MUTED : "#fff", border:"none", borderRadius: 12, fontSize: 12.5, fontWeight: 600, cursor:"pointer", marginBottom: analizListesi.length ? 12 : 0 }}>
                     {denemeAiLoading ? "⏳ AI analiz yapıyor…" : "✦ AI Deneme & Hazırlık Analizi"}
                   </button>
-                  {pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara) && (
-                    <div style={{ background: "#EEF2FF", border: `1px solid #c7ccf5`, borderRadius: 12, padding: 12 }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: BLUE, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>{/Kapalı Sistem/.test(pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara) || "") ? "🔒 Kapalı Sistem Deneme Analizi" : "✦ AI LGS Hazırlık Analizi"}</div>
-                      <AiMetin metin={pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara)} style={{ fontSize: 12.5, color: TEXT }} />
+                  {acikAnaliz && (
+                    <div data-testid="deneme-analiz-kutu" style={{ background: "#EEF2FF", border: `1px solid #c7ccf5`, borderRadius: 12, padding: 12 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: BLUE }}>{acikAnaliz.tur === "kapali" ? "🔒 Kapalı sistem deneme analizi" : "✦ AI LGS hazırlık analizi"}</span>
+                        <span data-testid="deneme-analiz-kayitli" style={{ fontSize: 11.5, color: "#166534", fontWeight: 600 }}>💾 {acikAnaliz.tarih} tarihinde kaydedildi{(acikAnaliz.denemeler || []).length ? ` · Deneme ${acikAnaliz.denemeler.join(", ")}` : ""}</span>
+                      </div>
+                      <AiMetin metin={acikAnaliz.metin} style={{ fontSize: 12.5, color: TEXT, lineHeight: 1.8 }} />
+                    </div>
+                  )}
+                  {analizListesi.length > 1 && (
+                    <div data-testid="deneme-analiz-arsiv" style={{ marginTop: 8, fontSize: 12 }}>
+                      <div style={{ fontWeight: 700, color: MUTED, marginBottom: 4 }}>📁 Kayıtlı analizler ({analizListesi.length})</div>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{analizListesi.map(k => { const a = acikAnaliz && k.id === acikAnaliz.id; return (
+                        <button key={k.id} aria-pressed={a} onClick={() => setAnalizSec(k.id)} style={{ padding: "6px 9px", borderRadius: 8, border: `1px solid ${a ? "#6D5BD0" : BORDER}`, background: a ? "#EDE9FE" : "#fff", color: a ? "#4C1D95" : TEXT, fontWeight: 600, fontSize: 11.5, cursor: "pointer" }}>{k.tur === "kapali" ? "🔒" : "✦"} {k.tarih}{k.ort != null ? ` · ort. ${String(k.ort).replace(".", ",")}` : ""}</button>); })}</div>
                     </div>
                   )}
                   <button onClick={() => {
                       const esc = (s) => String(s ?? "").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-                      const aiMetin = pdrSozlukOku(denemeAnaliz, seciliOgrenci, seciliOgrenciSinif, seciliOgrenciNumara);
+                      const aiMetin = acikAnaliz ? acikAnaliz.metin : "", aiTarih = acikAnaliz ? acikAnaliz.tarih : "";
                       const denemeSatirlari = girilenDenemeler.map(d => `
                         <tr style="font-size:11px; border-top:1px solid #F0F0F0;">
                           <td style="padding:6px 8px; font-weight:700;">Deneme ${d.no}</td>
@@ -25991,7 +26009,7 @@ function DenemeTabip({ denemeler, setDenemeler, kayitliListesi, aktifOgrenci, se
 
                           ${aiMetin ? `
                           <div style="margin-top:20px;">
-                            <div style="font-weight:700; font-size:12px; background:#6D5BD0; color:#fff; padding:6px 10px; border-radius:6px 6px 0 0;">${/Kapalı Sistem/.test(aiMetin || "") ? "🔒 Kapalı Sistem Deneme Analizi" : "✦ AI LGS Hazırlık Analizi"}</div>
+                            <div style="font-weight:700; font-size:12px; background:#6D5BD0; color:#fff; padding:6px 10px; border-radius:6px 6px 0 0;">${/Kapalı Sistem/.test(aiMetin || "") ? "🔒 Kapalı Sistem Deneme Analizi" : "✦ AI LGS Hazırlık Analizi"} · ${esc(aiTarih)}</div>
                             <div style="border:1px solid #E5D6FA; border-top:none; padding:12px; font-size:11px; white-space:pre-wrap; line-height:1.6;">${esc(aiMetin)}</div>
                           </div>` : ""}
                         </div>`;
@@ -29006,6 +29024,13 @@ export default function App() {
   const [riskAiLoading, setRiskAiLoading] = useState(false);
   const [denemeAiLoading, setDenemeAiLoading] = useState(false);
   const [denemeAnaliz, setDenemeAnaliz] = useState({});
+  const denemeAnalizRef = useRef(null); // null: henüz yüklenmedi
+  useEffect(() => {
+    const oku = () => loadDenemeAnaliz().then(v => { denemeAnalizRef.current = v; setDenemeAnaliz(v); });
+    loadDenemeAnaliz().then(v => { if (!denemeAnalizRef.current) { denemeAnalizRef.current = v; setDenemeAnaliz(v); } });
+    window.addEventListener("pdr-deneme-analiz-yenile", oku);
+    return () => window.removeEventListener("pdr-deneme-analiz-yenile", oku);
+  }, []);
   const [yillar, setYillar] = useState(["2026-2027"]);
   const [sinifListesi, setSinifListesi] = useState([]);
   const [sinavTuru, setSinavTuruState] = useState("lgs");
@@ -29176,6 +29201,7 @@ export default function App() {
       "pdr-hatirlatmalar": () => loadHatirlatmalar().then(setHatirlatmalar),
       "pdr-hatirlatma-ayrinti": () => loadHatirlatmalar().then(setHatirlatmalar),
       "pdr-net-haritasi": () => loadNetHaritasi().then(setNetHaritasiKayitlari),
+      "pdr-deneme-analiz": () => loadDenemeAnaliz().then(v => { denemeAnalizRef.current = v; setDenemeAnaliz(v); }),
       "pdr-konu-haritasi": () => loadKonuHaritasi().then(setKonuHaritasiVerisi),
       // "pdr-rehber-gorundu" ve "pdr-kvkk-bildirim-gorundu" bilerek dahil
       // edilmedi — bunlar sadece "bildirim bir kez gösterildi mi" bayrakları,
@@ -29188,7 +29214,7 @@ export default function App() {
       "pdr-hatirlatmalar": "Hatırlatmalar", "pdr-hatirlatma-ayrinti": "Hatırlatma ayrıntıları", "pdr-sosyometri": "Sosyometri", "pdr-kriz-kayitlari": "Kriz kayıtları",
       "pdr-grup-calismalari": "Grup çalışmaları", "pdr-mudahale": "Müdahale planı", "pdr-records": "Görüşme notları",
       "pdr-profiles": "Profil (P1)", "pdr-profiles2": "Profil (P2)", "pdr-net-haritasi": "Net haritası",
-      "pdr-konu-haritasi": "Konu haritası", "pdr-test-kayitlari": "Test kayıtları", "pdr-sevkler": "Sevk kayıtları",
+      "pdr-konu-haritasi": "Konu haritası", "pdr-deneme-analiz": "Deneme analizleri", "pdr-test-kayitlari": "Test kayıtları", "pdr-sevkler": "Sevk kayıtları",
     };
 
     let ilkAnlikGoruntu = true;
@@ -29575,6 +29601,7 @@ export default function App() {
     setNetHaritasiKayitlari(updNetSinif); await saveNetHaritasi(updNetSinif);
     const updTestSinif = pdrSozlukSinifTemizle(testKayitlari||{});
     setTestKayitlari(updTestSinif); await saveTestKayitlari(updTestSinif);
+    await denemeAnalizYaz(pdrSozlukSinifTemizle(denemeAnaliz || {}));
     const updKonuSinif = pdrSozlukSinifTemizle(konuHaritasiVerisi||{});
     setKonuHaritasiVerisi(updKonuSinif); await saveKonuHaritasi(updKonuSinif);
     // Bu sınıfın (aktif yıl) sosyometri kayıtları da kaldırılır
@@ -29585,6 +29612,16 @@ export default function App() {
     setSinifListesi(updSinifListesi); await saveSinifListesi(updSinifListesi);
   }
 
+  async function denemeAnalizYaz(v) { denemeAnalizRef.current = v; setDenemeAnaliz(v); await saveDenemeAnaliz(v); }
+  // Yeni analiz eskisinin yerine geçmez, tarihiyle listenin başına eklenir (aynı metin ikinci kez eklenmez)
+  async function denemeAnalizEkle(studentName, className, numara, metin, tur, girilen) {
+    if (!String(metin || "").trim()) return;
+    if (!denemeAnalizRef.current) denemeAnalizRef.current = await loadDenemeAnaliz();
+    const v = denemeAnalizRef.current, eski = pdrSozlukOku(v, studentName, className, numara), l = Array.isArray(eski) ? eski : [];
+    if (l[0] && l[0].metin === metin) return denemeAnalizYaz(pdrSozlukYaz(v, studentName, className, [{ ...l[0], tarih: today() }, ...l.slice(1)], numara));
+    const ort = girilen.length ? +(girilen.reduce((t, d) => t + d.toplam, 0) / girilen.length).toFixed(1) : null;
+    await denemeAnalizYaz(pdrSozlukYaz(v, studentName, className, [{ id: uid(), tarih: today(), metin, tur, denemeler: girilen.map(d => d.no), ort }, ...l], numara));
+  }
   async function handleDenemeAnaliz(studentName, className, numara, yontem) {
     const ad = studentName.toLocaleLowerCase("tr").trim();
     const gorusmeler = records.filter(r => pdrAyniOgrenci(r.studentName, r.className, studentName, className, r.numara, numara));
@@ -29596,14 +29633,14 @@ export default function App() {
     // 🔒 Kapalı Sistem: yapay zekâsız, cihaz içi deneme analizi
     if (yontem === "kapali") {
       const ks = pdrKapaliDenemeAnalizi({ gorusmeler, girilen, dersListesi: aktifDenemeDersleri, sinavTuru, kademe: ksKademeTahmin(className, kademe) });
-      setDenemeAnaliz(prev => pdrSozlukYaz(prev, studentName, className, ks, numara));
+      await denemeAnalizEkle(studentName, className, numara, ks, "kapali", girilen);
       setDenemeAiLoading(false);
       return;
     }
     let analiz;
     try { analiz = await getDenemeAnalizi(studentName, className, numara, gorusmeler, girilen, kutuphane, sinavTuru); }
     catch (e) { setDenemeAiLoading(false); alert(e && e.message === "API_KEY_MISSING" ? "AI için Ayarlar'dan API anahtarı girmelisin.\n\nAnahtar olmadan \"🔒 Kapalı Sistem\" düğmesiyle ücretsiz analiz yapabilirsin." : "AI analizi yapılamadı: " + ((e && e.message) || "bağlantı hatası")); return; }
-    setDenemeAnaliz(prev => pdrSozlukYaz(prev, studentName, className, analiz, numara));
+    await denemeAnalizEkle(studentName, className, numara, analiz, "ai", girilen);
     setDenemeAiLoading(false);
   }
 
@@ -30031,6 +30068,7 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
     const kalanTestKayitlari = pdrSozlukTemizle(testKayitlari);
     setTestKayitlari(kalanTestKayitlari); await saveTestKayitlari(kalanTestKayitlari);
 
+    await denemeAnalizYaz(pdrSozlukTemizle(denemeAnaliz || {}));
     const kalanKonuHaritasi = pdrSozlukTemizle(konuHaritasiVerisi);
     setKonuHaritasiVerisi(kalanKonuHaritasi); await saveKonuHaritasi(kalanKonuHaritasi);
   }
@@ -30763,7 +30801,8 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
               const yeniTestKayitlari = pdrSozlukTasi(testKayitlari);
               setTestKayitlari(yeniTestKayitlari); await saveTestKayitlari(yeniTestKayitlari);
 
-              const yeniKonuHaritasi = pdrSozlukTasi(konuHaritasiVerisi);
+              await denemeAnalizYaz(pdrSozlukTasi(denemeAnaliz || {}));
+    const yeniKonuHaritasi = pdrSozlukTasi(konuHaritasiVerisi);
               setKonuHaritasiVerisi(yeniKonuHaritasi); await saveKonuHaritasi(yeniKonuHaritasi);
 
               // Sosyometri özel yapı: secimler hem anahtar (kimin seçimleri)
@@ -30889,7 +30928,8 @@ function PdrSekmeRozeti({ etiket, renk, zeminRenk, kenarRenk }) {
               const updTestKayitlari = pdrSozlukOgrenciTemizle(testKayitlari);
               setTestKayitlari(updTestKayitlari); await saveTestKayitlari(updTestKayitlari);
 
-              const updKonuHaritasi = pdrSozlukOgrenciTemizle(konuHaritasiVerisi);
+              await denemeAnalizYaz(pdrSozlukOgrenciTemizle(denemeAnaliz || {}));
+    const updKonuHaritasi = pdrSozlukOgrenciTemizle(konuHaritasiVerisi);
               setKonuHaritasiVerisi(updKonuHaritasi); await saveKonuHaritasi(updKonuHaritasi);
 
               // Sosyometri de daha önce silme kapsamında değildi — silinen
